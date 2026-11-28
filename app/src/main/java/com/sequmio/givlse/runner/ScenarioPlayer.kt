@@ -29,13 +29,17 @@ class ScenarioPlayer(
     private val onResult: (StepExecutionResult) -> Unit = {},
     private val onFailureEvidence: (Int, () -> Unit) -> Unit = { _, done -> done() },
     private val singlePass: Boolean = false,
-    private val onCompleted: (ScenarioSpec) -> Unit = {}
+    private val onCompleted: (ScenarioSpec) -> Unit = {},
+    private val onStepStarted: () -> Unit = {},
+    private val onGestureState: (Boolean) -> Boolean = { false }
 ) {
     var completedPasses: Int = 0
         private set
     var stopped: Boolean = false
         private set
     private var current = 0
+    val stepCount: Int get() = scenario.steps.size
+    val currentStepNumber: Int get() = if (stepCount == 0) 0 else (current + 1).coerceAtMost(stepCount)
     private var stepStartedAt = 0L
     private var pending: Runnable? = null
 
@@ -106,7 +110,10 @@ class ScenarioPlayer(
     private fun execute(step: ScenarioStep) {
         if (stopped) return
         if (!mayRun()) { later(250) { execute(step) }; return }
-        if (stepStartedAt == 0L) stepStartedAt = SystemClock.elapsedRealtime()
+        if (stepStartedAt == 0L) {
+            stepStartedAt = SystemClock.elapsedRealtime()
+            onStepStarted()
+        }
         when (step.action) {
             "WAIT" -> later(step.params.optLong("duration_ms", 500)) { complete(step) }
             "SYSTEM_BACK" -> {
@@ -238,16 +245,31 @@ class ScenarioPlayer(
         }
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
-        val accepted = service.dispatchGesture(builder.build(),
-            object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    safely(onSuccess)
-                }
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    safely(onFail)
-                }
-            }, handler)
-        if (!accepted) onFail()
+        // Remove the overlay before injected touches; let the window/input update
+        // settle when it was visible. Recheck foreground before sending the gesture.
+        val overlayWasVisible = onGestureState(true)
+        fun dispatch() {
+            if (stopped) return
+            if (!mayRun()) { onGestureState(false); onFail(); return }
+            val accepted = try {
+                service.dispatchGesture(builder.build(),
+                    object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            onGestureState(false)
+                            safely(onSuccess)
+                        }
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            onGestureState(false)
+                            safely(onFail)
+                        }
+                    }, handler)
+            } catch (e: Exception) {
+                onGestureState(false)
+                throw e
+            }
+            if (!accepted) { onGestureState(false); onFail() }
+        }
+        if (overlayWasVisible) later(60L) { dispatch() } else dispatch()
     }
 
     private fun retryMissing(step: ScenarioStep, message: String) {

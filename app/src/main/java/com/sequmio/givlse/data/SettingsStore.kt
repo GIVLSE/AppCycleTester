@@ -12,6 +12,17 @@ import org.json.JSONObject
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("app_cycle_tester", Context.MODE_PRIVATE)
 
+    fun floatingIndicatorEnabled(): Boolean = prefs.getBoolean("floating_indicator_enabled", true)
+    fun setFloatingIndicatorEnabled(value: Boolean) {
+        prefs.edit().putBoolean("floating_indicator_enabled", value).apply()
+    }
+    fun floatingIndicatorPosition(): Pair<Float, Float> =
+        prefs.getFloat("floating_indicator_x", 1f) to prefs.getFloat("floating_indicator_y", 0.18f)
+    fun setFloatingIndicatorPosition(x: Float, y: Float) {
+        prefs.edit().putFloat("floating_indicator_x", x.coerceIn(0f,1f))
+            .putFloat("floating_indicator_y", y.coerceIn(0f,1f)).apply()
+    }
+
     fun accessConsentGiven(): Boolean = prefs.getBoolean("access_disclosure_consent_v3", false)
 
     fun saveAccessConsent() {

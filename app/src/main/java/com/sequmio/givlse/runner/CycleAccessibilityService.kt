@@ -61,6 +61,9 @@ class CycleAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val store by lazy { SettingsStore(this) }
     private val reports by lazy { RunReportStore(this) }
+    private val indicator by lazy { FloatingTestIndicator(this, store) }
+    private var indicatorSuppressed = false
+    private var indicatorPlayerToken: Any? = null
     private var plan: TestPlan? = null
     private var phase = RunPhase.IDLE
     private var index = 0
@@ -157,8 +160,10 @@ class CycleAccessibilityService : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF && phase == RunPhase.RUNNING) {
-                finish("Screen switched off or locked during an active test", RunStatus.BLOCKED)
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                indicator.hide()
+                if (phase == RunPhase.RUNNING)
+                    finish("Screen switched off or locked during an active test", RunStatus.BLOCKED)
             }
         }
     }
@@ -197,6 +202,8 @@ class CycleAccessibilityService : AccessibilityService() {
         try {
             recorder?.onEvent(event)
             handleRunEvent(event)
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) refreshIndicator()
             if (phase == RunPhase.FINISHED &&
                 (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                     event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) &&
@@ -219,6 +226,10 @@ class CycleAccessibilityService : AccessibilityService() {
             event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val expected = plan?.targets?.getOrNull(index)?.packageName ?: return
         val foreground = event.packageName?.toString() ?: return
+        // Our non-focusable accessibility overlay may emit its own window events.
+        // Do not treat these as an interruption if the active root is still the target.
+        if (foreground == packageName && expected != packageName &&
+            rootInActiveWindow?.packageName?.toString() == expected) return
         if (foreground == expected) {
             otherWindowAt = 0L
             otherWindowPackage = ""
@@ -238,6 +249,7 @@ class CycleAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        indicator.hide()
         runCatching { cancelElementPicker(notify = true) }
             runCatching { recorder?.stop() }
         if (phase == RunPhase.RUNNING || phase == RunPhase.PAUSED)
@@ -246,6 +258,7 @@ class CycleAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         destroying = true
+        indicator.hide()
         Log.w("SequmioRunner", "Accessibility service unbound pid=" + android.os.Process.myPid())
         try {
             runCatching { cancelElementPicker(notify = true) }
@@ -261,6 +274,7 @@ class CycleAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         destroying = true
         destroyed = true
+        indicator.hide()
         Log.w("SequmioRunner", "Accessibility service destroyed pid=" + android.os.Process.myPid())
         try {
             runCatching { cancelElementPicker(notify = true) }
@@ -333,6 +347,9 @@ class CycleAccessibilityService : AccessibilityService() {
         if (!RunnerForegroundService.start(this))
             return "Android refused the foreground test service. Open Sequmio and retry."
 
+        indicator.reset()
+        indicatorSuppressed = false
+        indicatorPlayerToken = null
         RunnerRuntime.clearCompletion()
         completionResults = RunCompletionAccumulator(newPlan.targets)
         plan = newPlan.copy(targets = newPlan.targets.toList())
@@ -568,6 +585,9 @@ class CycleAccessibilityService : AccessibilityService() {
     }
 
     private fun launch(target: TestTarget): Boolean = try {
+        indicator.hide()
+        indicatorSuppressed = false
+        indicatorPlayerToken = null
         scenarioPlayer?.stop()
         scenarioPlayer = null
         scenarioFailed = false
@@ -606,6 +626,9 @@ class CycleAccessibilityService : AccessibilityService() {
         if (phase == RunPhase.RUNNING) accumulateTime()
         // Terminal phase set before callbacks to make finalization idempotent.
         phase = RunPhase.FINISHED
+        indicator.hide()
+        indicatorSuppressed = false
+        indicatorPlayerToken = null
         terminalStatus = outcome
         // This flag represents orchestration completion, never assertion success.
         success = status == RunStatus.FINISHED
@@ -811,8 +834,19 @@ class CycleAccessibilityService : AccessibilityService() {
         scenarioDeadline = scenarioStartedAt + timeout * 1000L
         handler.removeCallbacks(scenarioTimeout)
         handler.postDelayed(scenarioTimeout, timeout * 1000L)
+        val indicatorToken = Any()
+        indicatorPlayerToken = indicatorToken
+        indicatorSuppressed = false
         val player = ScenarioPlayer(
             service = this, handler = handler, scenario = spec,
+            onStepStarted = { refreshIndicator() },
+            onGestureState = { active ->
+                if (indicatorPlayerToken !== indicatorToken || phase != RunPhase.RUNNING) false
+                else {
+                    indicatorSuppressed = active
+                    if (active) indicator.hide() else { refreshIndicator(); false }
+                }
+            },
             mayRun = {
                 phase == RunPhase.RUNNING && launchConfirmed && otherWindowAt == 0L &&
                     SystemClock.elapsedRealtime() < scenarioDeadline &&
@@ -833,6 +867,8 @@ class CycleAccessibilityService : AccessibilityService() {
                     android.os.Build.VERSION.SDK_INT < 34) done()
                 else {
                     handler.removeCallbacks(scenarioTimeout)
+                    indicatorSuppressed = true
+                    indicator.hide()
                     com.sequmio.givlse.runner.FailureEvidenceCapture.request(this, handler, uid,
                         key, targetPackage, spec.name, step,
                         stillCurrent = {
@@ -840,7 +876,10 @@ class CycleAccessibilityService : AccessibilityService() {
                                 scenarioPlayer === playerAtFailure
                         }) {
                         if (phase == RunPhase.RUNNING && runGeneration == generation &&
-                            scenarioPlayer === playerAtFailure) done()
+                            scenarioPlayer === playerAtFailure) {
+                            indicatorSuppressed = false
+                            done()
+                        }
                     }
                 }
             },
@@ -923,7 +962,39 @@ class CycleAccessibilityService : AccessibilityService() {
         publish()
     }
 
+    fun refreshFloatingIndicator() { refreshIndicator() }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshIndicator()
+    }
+
+    /** Indicator is presentation only. Any platform overlay failure must not fail the run. */
+    private fun refreshIndicator() {
+        runCatching {
+            val target = plan?.targets?.getOrNull(index)
+            if (destroying || destroyed || indicatorSuppressed || !store.floatingIndicatorEnabled() ||
+                !launchConfirmed || target == null ||
+                phase !in listOf(RunPhase.RUNNING, RunPhase.PAUSED) ||
+                !getSystemService(PowerManager::class.java).isInteractive ||
+                getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+                rootInActiveWindow?.packageName?.toString() != target.packageName) {
+                indicator.hide()
+                return
+            }
+            val player = scenarioPlayer
+            val remaining = ((target.durationSeconds * 1000L - appElapsedMs).coerceAtLeast(0L) + 999L) / 1000L
+            val label = FloatingIndicatorPolicy.label(phase, target.executionMode, remaining,
+                player?.currentStepNumber ?: 0, player?.stepCount ?: 0)
+            if (label == null) indicator.hide() else indicator.render(label)
+        }.onFailure {
+            indicator.hide()
+            Log.w("SequmioIndicator", "Indicator unavailable: " + it.javaClass.simpleName)
+        }
+    }
+
     private fun publish() {
+        refreshIndicator()
         val target = plan?.targets?.getOrNull(index)
         val previous = RunnerRuntime.state.value
         if (phase == RunPhase.IDLE && previous.phase == RunPhase.FINISHED) {

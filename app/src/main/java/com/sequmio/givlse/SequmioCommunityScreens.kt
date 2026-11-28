@@ -251,6 +251,13 @@ internal fun SequmioSettings(
     val scope = rememberCoroutineScope()
     val profile = account.profile
     val uploadPrefs = remember { CloudUploadPrefs(context) }
+    val indicatorPrefs = remember { com.sequmio.givlse.data.SettingsStore(context) }
+    var showFloatingIndicator by remember { mutableStateOf(indicatorPrefs.floatingIndicatorEnabled()) }
+    fun toggleFloatingIndicator(value: Boolean) {
+        showFloatingIndicator = value
+        indicatorPrefs.setFloatingIndicatorEnabled(value)
+        com.sequmio.givlse.runner.CycleAccessibilityService.instance?.refreshFloatingIndicator()
+    }
     var shareResults by remember { mutableStateOf(uploadPrefs.enabled) }
     var confirmSharing by remember { mutableStateOf(false) }
     var autoEvidenceOptIn by remember(profile?.uid) { mutableStateOf(false) }
@@ -357,6 +364,11 @@ internal fun SequmioSettings(
                     Switch(checked = shareResults && canShare, enabled = canShare,
                         onCheckedChange = { changeSharing(it) })
                 })
+            SettingsRowDivider()
+            SettingsMenuRow(Icons.Outlined.Layers, "Floating Test Indicator",
+                "Movable test mode and progress during runs",
+                onClick = { toggleFloatingIndicator(!showFloatingIndicator) },
+                trailing = { Switch(checked = showFloatingIndicator, onCheckedChange = { toggleFloatingIndicator(it) }) })
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Image, "Screenshot Evidence",
                 "Optional automatic failure screenshots",
