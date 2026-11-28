@@ -67,7 +67,7 @@ import java.util.Locale
 private const val RUNNER_DISCONNECTED_MESSAGE =
     "Android access is enabled, but Runner is not connected. Retry connection below."
 
-private enum class Page { RUNNER, APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
+private enum class Page { RUNNER, APP_LIST, PLAN_APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
     SETTINGS, ABOUT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS }
 
 @Composable
@@ -174,7 +174,6 @@ internal fun SequmioApp(
         if (page in listOf(Page.SCENARIO_EDITOR, Page.SUITE_MANAGER, Page.QA_DASHBOARD))
             page = Page.MY_APP
     }
-    var picker by remember { mutableStateOf(false) }
     var durationTarget by remember { mutableStateOf<TestTarget?>(null) }
     var message by remember { mutableStateOf("") }
     val completion by RunnerRuntime.completion.collectAsState()
@@ -231,16 +230,16 @@ internal fun SequmioApp(
     }
     fun setPlan(p: TestPlan) { plan = p; store.savePlan(p) }
     // Auto-import after sign-in even if My App or Community has never been opened.
-    // Wait until the current run/dialog ends before modifying its plan.
-    LaunchedEffect(ownerUid, publishedOwned, excludedOwned, apps, active, durationTarget, picker) {
-        if (!active && durationTarget == null && !picker) {
+    // Wait until the current run/duration dialog ends before modifying its plan.
+    LaunchedEffect(ownerUid, publishedOwned, excludedOwned, apps, active, durationTarget) {
+        if (!active && durationTarget == null) {
             val next = OwnerPlanSync.merge(plan, ownerUid, publishedOwned, apps, excludedOwned)
             if (next != plan) setPlan(next)
         }
     }
     // A null snapshot means offline / not yet verified, never "no memberships".
-    LaunchedEffect(ownerUid, joinedPublished, excludedJoined, apps, active, durationTarget, picker, queuedJoined) {
-        if (!active && durationTarget == null && !picker) {
+    LaunchedEffect(ownerUid, joinedPublished, excludedJoined, apps, active, durationTarget, queuedJoined) {
+        if (!active && durationTarget == null) {
             val uid = ownerUid
             if (account.profile?.uid == uid) {
                 var next = JoinedPlanSync.merge(plan, uid, joinedPublished, apps, excludedJoined)
@@ -308,7 +307,7 @@ internal fun SequmioApp(
         setJoinedExcluded(installed.packageName, false)
         // A just-confirmed join may not be in the previous server snapshot.
         joinedPublished = joinedPublished?.filterNot { it.packageName == published.packageName }?.plus(published)
-        if (active || durationTarget != null || picker) {
+        if (active || durationTarget != null) {
             queuedJoined = queuedJoined.filterNot { it.first.packageName == published.packageName } +
                 (published to installed)
         } else {
@@ -398,7 +397,7 @@ internal fun SequmioApp(
                 Page.PLAN -> SequmioPlan(
                     plan = plan, enabled = !active,
                     onBack = { page = Page.RUNNER },
-                    onAdd = { picker = true },
+                    onAdd = { page = Page.PLAN_APP_LIST },
                     onDuration = { durationTarget = it },
                     onUp = { index, delta ->
                         val destination = index + delta
@@ -422,10 +421,14 @@ internal fun SequmioApp(
                     onLimit = { setPlan(plan.copy(maxDurationMinutes = it)) },
                     onSave = { page = Page.RUNNER }
                 )
-                Page.APP_LIST -> SequmioCommunityCatalog(
+                Page.APP_LIST, Page.PLAN_APP_LIST -> SequmioCommunityCatalog(
                     account = account,
                     installed = apps,
                     refreshToken = permissionRefreshToken,
+                    fromTestPlan = page == Page.PLAN_APP_LIST,
+                    plannedPackages = plan.targets.map { it.packageName }.toSet(),
+                    canAddToPlan = !active,
+                    onBackToPlan = { page = Page.PLAN },
                     onOpenSettings = { openSettings() },
                     onProgress = { page = Page.QA_PROGRESS },
                     onJoined = { published, installed ->
@@ -438,12 +441,14 @@ internal fun SequmioApp(
                             publishedOwned = publishedOwned.filterNot { it.packageName == draft.packageName } + draft
                             setOwnedExcluded(installed.packageName, false)
                             setPlan(OwnerPlanSync.addExplicit(plan, ownerUid, draft, installed))
-                            page = Page.RUNNER
+                            page = if (page == Page.PLAN_APP_LIST) Page.PLAN else Page.RUNNER
                         }
                     },
                     onLocalTest = { installed ->
-                        addInstalledToPlan(installed)
-                        page = Page.RUNNER
+                        if (!active) {
+                            addInstalledToPlan(installed)
+                            page = if (page == Page.PLAN_APP_LIST) Page.PLAN else Page.RUNNER
+                        }
                     }
                 )
                 Page.MY_APP -> if (restoring) {
@@ -666,14 +671,6 @@ internal fun SequmioApp(
             }
         }
     }
-    if (picker) SequmioAppPicker(
-        apps, plan.targets.map { it.packageName }.toSet(),
-        onDismiss = { picker = false },
-        onAdd = { selected ->
-            selected.forEach { addInstalledToPlan(it) }
-            picker = false
-        }
-    )
     durationTarget?.let { target ->
         SequmioDurationDialog(target, onDismiss = { durationTarget = null }) { updated ->
             setPlan(plan.copy(targets = plan.targets.map {

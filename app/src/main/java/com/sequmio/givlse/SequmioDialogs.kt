@@ -37,90 +37,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 
-@Composable
-internal fun SequmioAppPicker(
-    apps: List<InstalledApp>,
-    existing: Set<String>,
-    onDismiss: () -> Unit,
-    onAdd: (List<InstalledApp>) -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    var chosen by remember { mutableStateOf(emptySet<String>()) }
-    val visible = apps.filter {
-        it.packageName !in existing &&
-            (it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true))
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Apps") },
-        containerColor = SeqColors.CardRaised,
-        titleContentColor = SeqColors.Text,
-        textContentColor = SeqColors.Text,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    label = { Text("Search installed apps") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = SeqColors.Text,
-                        unfocusedTextColor = SeqColors.Text,
-                        focusedLabelColor = SeqColors.Primary,
-                        unfocusedLabelColor = SeqColors.Muted,
-                        focusedBorderColor = SeqColors.Primary,
-                        unfocusedBorderColor = SeqColors.Border,
-                        cursorColor = SeqColors.Teal,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    )
-                )
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(visible, key = { it.packageName }) { app ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                            chosen = if (app.packageName in chosen)
-                                chosen - app.packageName else chosen + app.packageName
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = app.packageName in chosen, onCheckedChange = {
-                                chosen = if (it) chosen + app.packageName
-                                    else chosen - app.packageName
-                            }, colors = CheckboxDefaults.colors(
-                                checkedColor = SeqColors.PrimaryAction,
-                                uncheckedColor = SeqColors.Muted,
-                                checkmarkColor = Color.White
-                            ))
-                            Column {
-                                Text(app.label, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, fontSize = 11.sp,
-                                    color = SeqColors.Muted, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-                if (visible.isEmpty()) Text("No apps found.")
-            }
-        },
-        confirmButton = {
-            SeqTextButton(enabled = chosen.isNotEmpty(), onClick = {
-                onAdd(apps.filter { it.packageName in chosen })
-            }) { Text("Add (" + chosen.size + ")") }
-        },
-        dismissButton = {
-            SeqTextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
 internal fun targetTimeLabel(seconds: Int): String =
     if (seconds >= 60)
         (seconds / 60).toString() + "m " + (seconds % 60).toString() + "s"
     else seconds.toString() + "s"
 
 internal fun executionLabel(target: TestTarget): String = when (target.executionMode) {
-    ExecutionMode.FIXED_DURATION -> targetTimeLabel(target.durationSeconds) + " · Fixed"
+    ExecutionMode.FIXED_DURATION -> "Manual Test · " + targetTimeLabel(target.durationSeconds)
     ExecutionMode.RUN_TEST_CASES -> "Test cases · " + targetTimeLabel(
         runCatching { ScenarioCodec.selectCases(target.scenarioJson.orEmpty(), target.packageName, target.selectedCaseKeys)
             .sumOf { it.totalDurationSec } }.getOrDefault(target.durationSeconds)) + " est."
@@ -171,7 +94,7 @@ internal fun SequmioDurationDialog(
                 if (!target.scenarioJson.isNullOrBlank() && parsed.isFailure)
                     Text("Test cases invalid: " + (parsed.exceptionOrNull()?.message ?: "Review source scenario"),
                         color = SeqColors.Error, fontSize = 12.sp)
-                listOf(ExecutionMode.FIXED_DURATION to "Fixed Duration",
+                listOf(ExecutionMode.FIXED_DURATION to "Manual Test",
                     ExecutionMode.RUN_TEST_CASES to "Run Test Cases",
                     ExecutionMode.LOOP_TEST_CASES to "Loop Test Cases").forEach { (option, label) ->
                     val available = option == ExecutionMode.FIXED_DURATION || cases.isNotEmpty()
@@ -209,8 +132,11 @@ internal fun SequmioDurationDialog(
                         else "No new case starts after the duration. The last case may finish.",
                         color = SeqColors.Muted, fontSize = 12.sp)
                 }
+                if (mode == ExecutionMode.FIXED_DURATION) {
+                    Text("Test the app manually during the allotted time. Sequmio opens it and moves to the next app when the timer ends; no scripted test steps are executed.", color = SeqColors.Muted, fontSize = 12.sp)
+                }
                 if (mode != ExecutionMode.RUN_TEST_CASES) {
-                Text("Foreground time for this app")
+                Text(if (mode == ExecutionMode.FIXED_DURATION) "Manual test time" else "Foreground time for this app")
                 Text(targetTimeLabel(seconds), fontSize = 24.sp, color = SeqColors.Teal)
                 Text("Minutes", color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {

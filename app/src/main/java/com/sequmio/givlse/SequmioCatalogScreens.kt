@@ -46,6 +46,10 @@ internal fun SequmioCommunityCatalog(
     account: SequmioAccount,
     installed: List<InstalledApp>,
     refreshToken: Int,
+    fromTestPlan: Boolean = false,
+    plannedPackages: Set<String> = emptySet(),
+    canAddToPlan: Boolean = true,
+    onBackToPlan: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onProgress: () -> Unit,
     onJoined: (PublishedApp, InstalledApp) -> Unit,
@@ -77,10 +81,11 @@ internal fun SequmioCommunityCatalog(
     var notice by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
-    var showInstalled by remember { mutableStateOf(false) }
+    var showInstalled by remember(fromTestPlan) { mutableStateOf(fromTestPlan) }
     val scroll = rememberScrollState()
     val selection = selected?.packageName
     LaunchedEffect(selection) { scroll.scrollTo(0) }
+    BackHandler(enabled = fromTestPlan && selected == null) { onBackToPlan() }
     BackHandler(enabled = selected != null && !cancelJoin) {
         if (!busy) { selected = null; notice = "" }
     }
@@ -124,12 +129,16 @@ internal fun SequmioCommunityCatalog(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (selected == null) {
+            if (fromTestPlan) SeqTextButton(onClick = onBackToPlan) {
+                Icon(Icons.Outlined.ArrowBack, null, Modifier.size(20.dp))
+                Text("Test Plan")
+            }
             SeqNeonHeader(SeqHeroKind.CATALOG, "App List", "Installed / testable apps",
                 trailing = {
                     SeqIconAction(Icons.Outlined.Refresh, "Refresh catalog",
                         onClick = { refresh++ }, enabled = !busy)
                 })
-            if (uid != null) {
+            if (uid != null && !fromTestPlan) {
                 SeqCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +150,7 @@ internal fun SequmioCommunityCatalog(
                     }
                 }
             }
-            Text("Discover community tests or prepare an installed app for Runner.",
+            Text(if (fromTestPlan) "Select an installed app to add to your Test Plan." else "Discover community tests or prepare an installed app for Runner.",
                 color = SeqColors.Muted, fontSize = 12.sp)
             OutlinedTextField(
                 value = search, onValueChange = { search = it },
@@ -204,10 +213,15 @@ internal fun SequmioCommunityCatalog(
                                     fontSize = 11.sp, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
                             }
-                            SeqIconAction(
-                                Icons.Outlined.PlayArrow, "Add " + app.label + " to Runner",
-                                onClick = { onLocalTest(app) }, tint = SeqColors.Primary
-                            )
+                            if (fromTestPlan && app.packageName in plannedPackages) {
+                                SeqChip("Added", SeqColors.Success)
+                            } else {
+                                SeqIconAction(
+                                    if (fromTestPlan) Icons.Outlined.AddCircleOutline else Icons.Outlined.PlayArrow,
+                                    "Add " + app.label + if (fromTestPlan) " to Test Plan" else " to Runner",
+                                    onClick = { onLocalTest(app) }, enabled = canAddToPlan, tint = SeqColors.Primary
+                                )
+                            }
                         }
                     }
                 }
