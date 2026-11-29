@@ -1,6 +1,6 @@
 # Sequmio Privacy Policy
 
-**Effective date:** November 28, 2026
+**Effective date:** November 29, 2026
 
 **App:** Sequmio (\`com.sequmio.givlse\`)
 
@@ -8,11 +8,12 @@
 
 **Public web version:** https://givlse.github.io/AppCycleTester/privacy.html (requires GitHub Pages to be enabled)
 
-Sequmio allows users to automate timed switching between selected Android applications for local QA testing.
+Sequmio allows users to automate switching between selected Android applications for manual QA testing or user-selected automated UI scenarios.
 
 ## Data used locally
 - Launchable installed applications: display names, package identifiers and launcher activity names for the app picker.
 - Test plans: selection and order of apps, timers, repeat mode and total-duration limit.
+- Floating Test Indicator preferences: enabled state and last screen position, stored locally.
 - Active window package identifiers and timestamps, observed through Android Accessibility Service to verify foreground app changes.
 - Optional Google account: Firebase user ID, display name, email, profile photo URL and last login (only after account sign-in); My App draft fields remain local.
 - Execution log records, structured per-session JSON/CSV reports with app package IDs, timing, retry counts, PASS/FAIL status, and user consent acknowledgement.
@@ -32,20 +33,20 @@ Plans remain until modified or local app data is deleted. Run history is a rolli
 Sequmio is intended for developers and testers, not children.
 
 ## Changes
-If new features such as E2E recording, screenshots or automatic sharing are introduced, the policy and in-app disclosure will be updated first.
+If new data collection or additional screen capture or sharing features are introduced, the policy and in-app disclosure will be updated first.
 
 ## Privacy contact
 Vladislav Girskii (GIVLSE): https://github.com/GIVLSE/AppCycleTester/issues
 
 ## Optional account management
-Sign out in Settings to clear the session on the device. Cloud profile removal may be requested through the project support tracker. Public listings, joining tests and sharing scenarios are not implemented in V0.5. My App draft data is local only.
+Sign out in Settings to clear the session on the device. Cloud profile removal may be requested through the project support tracker. Public listings, joining tests and sharing scenarios are described below. My App draft data is local until published.
 
 ## Community app listings and memberships (V0.6)
 
 If enabled by the owner, Firebase Firestore stores developer-submitted app names, package identifiers, public testing links, scenario JSON, owner user IDs and display names. Users can publish or unpublish from My App. Signed-in testers may self-confirm joining third-party tests. Sequmio stores a tester UID, app package name, join time and self-confirmed participation in Firestore; it does not independently verify Google Group membership, Play opt-in or actual testing. Local test execution logs remain on the device unless intentionally shared.
 
 ## Scenario security and storage
-Published scenario definitions may contain predefined UI action parameters and selectors stored in Firestore; other testers can download them. Avoid placing secrets, passwords or personal data in published scenarios. Scenario execution runs locally, only inside the selected package, and does not upload the screen contents to a server.
+Published scenario definitions may contain predefined UI action parameters and selectors stored in Firestore; other testers can download them. Avoid placing secrets, passwords or personal data in published scenarios. Scenario execution runs locally, only inside the selected package. Automatic metadata reports do not contain screen contents; separately consented automatic failure screenshot sharing is described below.
 
 ## Local UI event recorder (V0.8)
 Recording starts only after the developer explicitly selects Record UI actions in My App and ends with the floating Stop control. Captured action metadata is stored in the local My App draft and is not uploaded unless the developer subsequently publishes the scenario. The recorder cannot capture all gestures or custom-drawn UI, and typed contents are never copied into scenario fields.
@@ -66,3 +67,7 @@ Do not put credentials or personal information in published test scenarios. Asse
 The device-local tracker records daily testing dates and optional approximate local-time reminders. It does not verify Google Play participation or automatically start tests.
 
 Automatic Screenshot Evidence is OFF by default and requires new, separate opt-in plus QA report sharing. On Android 14+ only the selected community/owned app window may be captured at a confirmed required assertion FAIL during a user-started test. Protected windows and detected editable/password fields are skipped; sensitive pixels may still appear. Use non-sensitive test data. Images are automatically sent to Firebase for the report owner without per-image confirmation. Up to 20 pending JPEGs/account, 200 KB each, may be stored temporarily in private no-backup app storage for retries; removed after acknowledged delivery, consent revocation or 24h expiry subject to Android scheduling. No History/gallery image archive. Legacy local-only captures are removed on upgrade without upload. The submitted image is associated with the report/app IDs, failed step, timestamp and reporter/owner IDs; only those participants may access or delete it subject to rules. The owner can delete evidence in Dashboard. Sign-out or disabling QA Reports clears pending evidence and revokes future automatic capture. Already shared copies remain until deletion or administrative cleanup. Account deletion includes uploaded and received evidence.
+
+## Floating Test Indicator (v1.3.8)
+
+An optional movable indicator shows test mode, step progress, countdown or pause status over the active selected application during a user-started run. It uses the existing Accessibility Service overlay and is enabled by default; it can be disabled in Settings. The enabled preference and last position are stored locally and are not uploaded. Dragging adjusts position only, without recording touch history. The indicator is hidden during injected gestures, failure screenshot capture and after run completion. No separate display-over-other-apps permission is required.
