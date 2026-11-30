@@ -382,7 +382,7 @@ internal fun SequmioCommunityCatalog(
             if (member || owned) {
                 SeqCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth().clickable { showJoinSteps = !showJoinSteps },
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !owned) { showJoinSteps = !showJoinSteps },
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (local != null) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
                                 null, tint = if (local != null) SeqColors.Success else SeqColors.Muted)
@@ -393,7 +393,7 @@ internal fun SequmioCommunityCatalog(
                                 Text(if (owned) "Your published application" else "Joined · self-confirmed",
                                     color = SeqColors.Muted, fontSize = 12.sp)
                             }
-                            Icon(if (showJoinSteps) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, "Show details")
+                            if (!owned) Icon(if (showJoinSteps) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, "Show details")
                         }
                         if (local != null) {
                             SeqPrimaryButton("Add / Update Runner", onClick = {

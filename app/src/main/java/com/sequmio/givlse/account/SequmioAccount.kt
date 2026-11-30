@@ -183,7 +183,7 @@ class SequmioAccount(context: Context) {
                 docs.forEach { listing ->
                     while (true) {
                         val comments = database.collection("appComments").whereEqualTo("appId", listing.id)
-                            .limit(100).get().await().documents
+                            .limit(100).get(com.google.firebase.firestore.Source.SERVER).await().documents
                         if (comments.isEmpty()) break
                         comments.forEach { it.reference.delete().await() }
                     }

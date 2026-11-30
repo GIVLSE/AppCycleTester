@@ -208,7 +208,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['appId','authorUid','authorName','photoUrl','body','replyTo','createdAt','termsVersion'])
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 120
+        && (request.resource.data.authorName == 'Tester' || request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName)
         && request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048
+        && (request.resource.data.photoUrl == '' || request.resource.data.photoUrl == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.photoUrl)
         && (request.resource.data.photoUrl == '' || request.resource.data.photoUrl.matches('https://([A-Za-z0-9-]+\\.)*googleusercontent\\.com/.*'))
         && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 1000
         && request.resource.data.termsVersion == 1

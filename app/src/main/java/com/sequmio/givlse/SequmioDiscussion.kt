@@ -30,9 +30,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 internal fun googleAvatarUrl(raw: String?): String? {
-    val uri = raw?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
-    val host = uri.host?.lowercase() ?: return null
-    return raw.takeIf { uri.scheme == "https" && (host == "googleusercontent.com" || host.endsWith(".googleusercontent.com")) && uri.userInfo == null && raw.length <= 2048 }
+    val value = raw ?: return null
+    if (value.length > 2048) return null
+    val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return null
+    return value.takeIf { uri.scheme == "https" && (host == "googleusercontent.com" || host.endsWith(".googleusercontent.com")) &&
+        uri.userInfo == null && (uri.port == -1 || uri.port == 443) }
 }
 
 @Composable
