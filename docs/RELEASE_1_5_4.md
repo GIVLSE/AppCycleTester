@@ -9,4 +9,8 @@ Retest: path visible in CONFIRMED, NOT_OBSERVED and UNKNOWN; verify next run upd
 Status: NOT REPRODUCIBLE / monitor.
 Observed once while disabling Open new windows while running in the background; second attempt did not reproduce. No confirmed causal relationship. Do not change accessibility lifecycle based on this observation. If repeated, collect pidof, appops 10021, enabled_accessibility_services, dumpsys accessibility and logcat for SequmioRunner/ActivityManager before and after the change. Distinguish permission disablement, process death/restart and service unbind.
 
+## UI-154-03 — Remove Source code link from About
+Status: FIXED in source; awaiting device retest.
+Remove the Source code row and its preceding divider from About. Keep Privacy Policy, Terms of Service, Account and data deletion, and version/build information unchanged.
+
 Working branch only; no signed AAB until explicitly requested.
