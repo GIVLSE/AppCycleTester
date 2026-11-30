@@ -728,12 +728,13 @@ internal fun SequmioApp(
                     onConsent = { store.saveAccessConsent(); consent = true },
                     onBack = { page = setupReturnPage },
                     onAppInfo = openAppDetails,
-                    onAccessibility = openAccessibility,
+                    onAccessibility = openAccessibilityList,
                     onRetryConnection = refreshRunnerConnection,
                     onNotifications = {
-                        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) requestNotificationPermission()
-                        else context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        // System settings work for both first-time grant and permanently denied permissions.
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails()
                     },
                     onDisplaySettings = openDisplaySettings
                 )

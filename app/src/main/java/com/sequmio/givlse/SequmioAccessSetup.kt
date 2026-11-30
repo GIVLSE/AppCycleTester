@@ -148,7 +148,7 @@ internal fun SequmioAccessSetup(
         SeqCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PermissionHeading("3. Notifications", "Show Runner status and quick actions.")
+                    PermissionHeading("3. Notifications", "Show Runner status and quick actions. Tap to manage.")
                 }
                 PermissionSwitch(notificationsGranted, onNotifications, "Notifications")
             }
