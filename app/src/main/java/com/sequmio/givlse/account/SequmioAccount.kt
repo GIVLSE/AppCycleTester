@@ -182,6 +182,12 @@ class SequmioAccount(context: Context) {
                 if (docs.isEmpty()) break
                 docs.forEach { listing ->
                     while (true) {
+                        val comments = database.collection("appComments").whereEqualTo("appId", listing.id)
+                            .limit(100).get().await().documents
+                        if (comments.isEmpty()) break
+                        comments.forEach { it.reference.delete().await() }
+                    }
+                    while (true) {
                         val versions = listing.reference.collection("scenarioVersions")
                             .limit(100).get().await().documents
                         if (versions.isEmpty()) break
@@ -216,6 +222,21 @@ class SequmioAccount(context: Context) {
             while (true) {
                 val docs = database.collection("memberships").whereEqualTo("userUid", uid)
                     .limit(100).get().await().documents
+                if (docs.isEmpty()) break
+                docs.forEach { it.reference.delete().await() }
+            }
+            // Remove user-generated content before removing the authenticated identity.
+            for ((collection, field) in listOf("appComments" to "authorUid", "contentReports" to "reporterUid")) {
+                while (true) {
+                    val docs = database.collection(collection).whereEqualTo(field, uid).limit(100)
+                        .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                    if (docs.isEmpty()) break
+                    docs.forEach { it.reference.delete().await() }
+                }
+            }
+            while (true) {
+                val docs = database.collection("discussionBlocks").document(uid).collection("users")
+                    .limit(100).get(com.google.firebase.firestore.Source.SERVER).await().documents
                 if (docs.isEmpty()) break
                 docs.forEach { it.reference.delete().await() }
             }

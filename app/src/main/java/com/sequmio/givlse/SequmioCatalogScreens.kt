@@ -302,6 +302,9 @@ internal fun SequmioCommunityCatalog(
                                     }
                                 }
                                 if (uid == app.ownerUid) {
+                                    SeqIconAction(Icons.Outlined.Forum, "Community discussion",
+                                        onClick = { notice = ""; selected = app },
+                                        modifier = Modifier.size(34.dp))
                                     val local = installed.firstOrNull { it.packageName == app.packageName }
                                     if (local != null) {
                                         Surface(onClick = { onOwnedTest(app, local) },
@@ -359,6 +362,8 @@ internal fun SequmioCommunityCatalog(
             val app = requireNotNull(selected)
             val local = installed.firstOrNull { it.packageName == app.packageName }
             val member = app.packageName in joined
+            val owned = uid != null && uid == app.ownerUid
+            var showJoinSteps by remember(app.packageName) { mutableStateOf(false) }
             val steps = pending[app.packageName] ?: JoinSteps()
             SeqTextButton(onClick = { selected = null; notice = "" }, enabled = !busy) {
                 Icon(Icons.Outlined.ArrowBack, null, Modifier.size(20.dp))
@@ -373,6 +378,36 @@ internal fun SequmioCommunityCatalog(
                     Text(app.packageName, color = SeqColors.Muted, fontSize = 12.sp)
                 }
             }
+            if (app.description.isNotBlank()) Text(app.description, color = SeqColors.Muted, fontSize = 13.sp)
+            if (member || owned) {
+                SeqCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().clickable { showJoinSteps = !showJoinSteps },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (local != null) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
+                                null, tint = if (local != null) SeqColors.Success else SeqColors.Muted)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(if (local != null) "Ready to test" else "Installation required",
+                                    fontWeight = FontWeight.SemiBold)
+                                Text(if (owned) "Your published application" else "Joined · self-confirmed",
+                                    color = SeqColors.Muted, fontSize = 12.sp)
+                            }
+                            Icon(if (showJoinSteps) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, "Show details")
+                        }
+                        if (local != null) {
+                            SeqPrimaryButton("Add / Update Runner", onClick = {
+                                if (owned) onOwnedTest(app, local) else onJoined(app, local)
+                                notice = "Added to Runner."
+                            }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
+                        } else {
+                            SeqPrimaryButton("Open Google Play", onClick = { openSafeLink(context, app.playStoreUrl) },
+                                modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.OpenInNew)
+                        }
+                    }
+                }
+            }
+            if (!owned && (!member || showJoinSteps)) {
             Text("Complete each step in Google services. Sequmio cannot " +
                 "independently verify Google Groups or Play tester enrollment.",
                 color = SeqColors.Muted, fontSize = 12.sp)
@@ -454,13 +489,22 @@ internal fun SequmioCommunityCatalog(
                     }
                 }
             }
+            }
             if (notice.isNotBlank()) Text(notice, color = SeqColors.Muted)
-            if (member) {
-                if (local != null) {
-                    SeqPrimaryButton("Add / update in Runner",
-                        onClick = { onJoined(app, local); notice = "Added to Runner." },
-                        modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
+            if (member || owned) {
+                if (!owned) {
+                    SeqCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SeqSectionTitle("Google Play feedback", Icons.Outlined.StarOutline)
+                            Text("Share your honest experience directly with the developer through Google Play. Feedback is optional.",
+                                color = SeqColors.Muted, fontSize = 12.sp)
+                            SeqPrimaryButton("Leave feedback on Google Play",
+                                onClick = { openDiscussionPlayStore(context, app.packageName) },
+                                modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.OpenInNew)
+                        }
+                    }
                 }
+                SequmioDiscussion(account, app)
             } else {
                 val ready = !busy && uid != null && steps.ready(local != null)
                 SeqGlassButton(

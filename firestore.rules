@@ -189,6 +189,60 @@ service cloud.firestore {
       allow delete: if owner(resource.data.userUid);
       allow update: if false;
     }
+
+    function discussionApp(appId) {
+      return get(/databases/$(database)/documents/apps/$(appId));
+    }
+    function discussionMember(appId) {
+      return signedIn() && discussionApp(appId).data.status == 'published' &&
+        (discussionApp(appId).data.ownerUid == request.auth.uid ||
+         (exists(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + appId)) &&
+          get(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + appId)).data.selfConfirmed == true));
+    }
+    match /appComments/{commentId} {
+      allow get, list: if signedIn() && (resource.data.authorUid == request.auth.uid ||
+        discussionMember(resource.data.appId) ||
+        discussionApp(resource.data.appId).data.ownerUid == request.auth.uid);
+      allow create: if signedIn() && discussionMember(request.resource.data.appId)
+        && request.resource.data.keys().hasOnly(['appId','authorUid','authorName','photoUrl','body','replyTo','createdAt','termsVersion'])
+        && request.resource.data.keys().hasAll(['appId','authorUid','authorName','photoUrl','body','replyTo','createdAt','termsVersion'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 120
+        && request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048
+        && (request.resource.data.photoUrl == '' || request.resource.data.photoUrl.matches('https://([A-Za-z0-9-]+\\.)*googleusercontent\\.com/.*'))
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 1000
+        && request.resource.data.termsVersion == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.replyTo is string
+        && (request.resource.data.replyTo == '' ||
+          (exists(/databases/$(database)/documents/appComments/$(request.resource.data.replyTo)) &&
+           get(/databases/$(database)/documents/appComments/$(request.resource.data.replyTo)).data.appId == request.resource.data.appId));
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid ||
+        discussionApp(resource.data.appId).data.ownerUid == request.auth.uid);
+    }
+    match /contentReports/{reportId} {
+      allow create: if signedIn() && discussionMember(request.resource.data.appId)
+        && request.resource.data.keys().hasOnly(['reporterUid','appId','commentId','reportedUid','kind','reason','createdAt'])
+        && request.resource.data.keys().hasAll(['reporterUid','appId','commentId','reportedUid','kind','reason','createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.kind in ['comment','user']
+        && request.resource.data.reason is string && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/appComments/$(request.resource.data.commentId))
+        && get(/databases/$(database)/documents/appComments/$(request.resource.data.commentId)).data.appId == request.resource.data.appId
+        && get(/databases/$(database)/documents/appComments/$(request.resource.data.commentId)).data.authorUid == request.resource.data.reportedUid;
+      allow read, delete: if owner(resource.data.reporterUid);
+      allow update: if false;
+    }
+    match /discussionBlocks/{uid}/users/{target} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && target != uid
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

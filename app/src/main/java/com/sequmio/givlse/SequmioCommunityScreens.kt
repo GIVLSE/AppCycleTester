@@ -289,10 +289,7 @@ internal fun SequmioSettings(
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = CircleShape, color = SeqColors.Primary.copy(alpha = 0.16f)) {
-                        Icon(Icons.Outlined.Person, null, tint = SeqColors.Primary,
-                            modifier = Modifier.padding(12.dp).size(28.dp))
-                    }
+                    SequmioUserAvatar(profile?.name.orEmpty(), profile?.photoUrl, 52.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(profile?.name?.ifBlank { "Google account" } ?: "Sign in with Google",
