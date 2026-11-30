@@ -20,17 +20,36 @@ import org.json.JSONObject
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-/**
- * Default OFF. Explicit cloud-upload consent is separate from Accessibility.
+/** Account-scoped explicit metadata sharing consent. Community testing requires it.
  * Reports include device/build/QA step statuses, never screen text or entered values.
  */
 class CloudUploadPrefs(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(
-        "sequmio_cloud_reporting_v1", Context.MODE_PRIVATE
-    )
+    private val ctx = context.applicationContext
+    private val prefs = ctx.getSharedPreferences("sequmio_cloud_reporting_v1", Context.MODE_PRIVATE)
+    companion object { private val lock = Any() }
+    init {
+        // The legacy flag was cleared on sign-out. Only migrate while its
+        // existing signed-in account is still present; never grant to a guest.
+        synchronized(lock) {
+            if (prefs.contains("consent")) {
+                val uid = QaLocalAccount.uid(ctx)
+                val edit = prefs.edit().remove("consent")
+                if (uid != null && !prefs.contains("consent:$uid"))
+                    edit.putBoolean("consent:$uid", prefs.getBoolean("consent",false))
+                edit.commit()
+            }
+        }
+    }
+    fun enabledFor(uid: String): Boolean = uid.isNotBlank() &&
+        QaLocalAccount.uid(ctx) == uid && prefs.getBoolean("consent:$uid",false)
+    fun setFor(uid: String, value: Boolean): Boolean = synchronized(lock) {
+        if (uid.isBlank() || QaLocalAccount.uid(ctx) != uid) return@synchronized false
+        prefs.edit().putBoolean("consent:$uid",value).commit()
+    }
+    fun clear(uid: String) = synchronized(lock) { prefs.edit().remove("consent:$uid").commit() }
     var enabled: Boolean
-        get() = prefs.getBoolean("consent", false)
-        set(value) { prefs.edit().putBoolean("consent", value).apply() }
+        get() = QaLocalAccount.uid(ctx)?.let(::enabledFor) == true
+        set(value) { QaLocalAccount.uid(ctx)?.let { setFor(it,value) } }
     var lastStatus: String
         get() = prefs.getString("lastStatus", "Nothing uploaded yet") ?: ""
         set(value) { prefs.edit().putString("lastStatus", value.take(160)).apply() }
@@ -75,7 +94,7 @@ class RunUploadWorker(context: Context, params: WorkerParameters) :
         val targets = json.optJSONArray("targets") ?: return Result.success()
         try {
             for (index in 0 until targets.length()) {
-                if (!prefs.enabled || account.profile?.uid != uid) return Result.success()
+                if (!prefs.enabledFor(uid) || account.profile?.uid != uid) return Result.success()
                 val target = targets.optJSONObject(index) ?: continue
                 val appId = target.optString("packageName")
                 if (appId.isBlank() || target.optString("scenarioName").isBlank()) continue
@@ -152,7 +171,7 @@ class RunUploadWorker(context: Context, params: WorkerParameters) :
                         .document(report.id + "_" + index + "_" + caseIndex)
                     // A read of a nonexistent report is denied by the current rules.
                     // Create directly; immutable identical-payload retries are allowed.
-                    if (!prefs.enabled || account.profile?.uid != uid) return Result.success()
+                    if (!prefs.enabledFor(uid) || account.profile?.uid != uid) return Result.success()
                     upload.set(record).await()
                 }
             }

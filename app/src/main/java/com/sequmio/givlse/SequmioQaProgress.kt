@@ -46,7 +46,9 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
             item {
                 val status = remember(uid,revision) { store.syncStatus(uid) }
                 Text(status,color=SeqColors.Muted,fontSize=12.sp)
-                SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid) }) { Text("Sync progress") }
+                val lastSync = remember(uid,revision) { store.lastSync(uid) }
+                if(lastSync > 0) Text("Last successful sync: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync)),color=SeqColors.Muted,fontSize=11.sp)
+                SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid,forceRecovery=true) }) { Text("Sync progress") }
                 Text("Only your app IDs and testing dates are synced privately. Shared QA reports are optional and separate.",color=SeqColors.Muted,fontSize=11.sp)
             }
             item {

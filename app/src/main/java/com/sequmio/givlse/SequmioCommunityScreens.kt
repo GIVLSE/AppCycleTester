@@ -260,7 +260,7 @@ internal fun SequmioSettings(
         com.sequmio.givlse.runner.CycleAccessibilityService.instance?.refreshFloatingIndicator()
     }
     var shareResults by remember { mutableStateOf(uploadPrefs.enabled) }
-    var confirmSharing by remember { mutableStateOf(false) }
+    var confirmSharing by remember(profile?.uid) { mutableStateOf(false) }
     var autoEvidenceOptIn by remember(profile?.uid) { mutableStateOf(false) }
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
@@ -358,7 +358,7 @@ internal fun SequmioSettings(
             }
         }
         SeqCard(Modifier.fillMaxWidth()) {
-            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", "Automatically share test results",
+            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", "Required for community tests; optional for local tests",
                 onClick = { showReports = true }, trailing = {
                     Switch(checked = shareResults && canShare, enabled = canShare,
                         onCheckedChange = { changeSharing(it) })
@@ -402,7 +402,7 @@ internal fun SequmioSettings(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Share test metadata with the tested app's developer. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
+                    Text("Share test metadata with the tested app's developer. Required for community testing. Disabling sharing leaves local tests available. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
                         color = SeqColors.Muted, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Automatic sharing", Modifier.weight(1f))
@@ -448,7 +448,11 @@ internal fun SequmioSettings(
             },
             confirmButton = {
                 SeqTextButton(onClick = {
-                    uploadPrefs.enabled = true
+                    val uid = profile?.uid
+                    if(uid == null || !uploadPrefs.setFor(uid,true)) {
+                        confirmSharing = false
+                        return@SeqTextButton
+                    }
                     if(autoEvidenceOptIn && android.os.Build.VERSION.SDK_INT>=34) profile?.uid?.let {
                         com.sequmio.givlse.data.EvidenceStore(context).setEnabled(it,true)
                     }

@@ -14,8 +14,8 @@ class SettingsStore(context: Context) {
 
     fun onboardingStarted() = prefs.getBoolean("onboarding_v1_started", false)
     fun startOnboarding() { prefs.edit().putBoolean("onboarding_v1_started",true).apply() }
-    fun onboardingStep() = prefs.getInt("onboarding_v1_step",0).coerceIn(0,5)
-    fun saveOnboardingStep(step: Int) { prefs.edit().putInt("onboarding_v1_step",step.coerceIn(0,5)).apply() }
+    fun onboardingStep() = prefs.getInt("onboarding_v2_step",0).coerceIn(0,6)
+    fun saveOnboardingStep(step: Int) { prefs.edit().putInt("onboarding_v2_step",step.coerceIn(0,6)).apply() }
     fun onboardingFinished() = prefs.getBoolean("onboarding_v1_finished", false)
     fun finishOnboarding() { prefs.edit().putBoolean("onboarding_v1_finished",true).apply() }
     fun gettingStartedHidden() = prefs.getBoolean("getting_started_hidden", false)

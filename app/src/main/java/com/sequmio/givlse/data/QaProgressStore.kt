@@ -84,6 +84,10 @@ internal class QaProgressStore(context: Context) {
         if (syncBlocked(uid)) return@synchronized
         if (syncStatus(uid) != status) { prefs.edit().putString("sync_status:$uid",status).apply(); changed() }
     }
+    fun lastSync(uid: String): Long = prefs.getLong("last_sync:$uid",0L)
+    fun markSyncSuccess(uid: String, at: Long) = synchronized(lock) {
+        if (!syncBlocked(uid)) { prefs.edit().putLong("last_sync:$uid",at).apply(); changed() }
+    }
     fun lastRecovery(uid: String) = prefs.getString("recovered:$uid", "").orEmpty()
     fun markRecovered(uid: String, day: String) = synchronized(lock) {
         if (!syncBlocked(uid)) prefs.edit().putString("recovered:$uid",day).commit()

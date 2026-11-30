@@ -10,8 +10,8 @@ class GettingStartedStateTest {
     }
     @Test fun reflectsRealSetupAndPublication() {
         val state=GettingStartedState(true,true,true,false,false)
-        assertEquals(listOf(true,true,true,false,false),state.checks)
+        assertEquals(listOf(true,true,false,true,false,false),state.checks)
         assertFalse(state.complete)
-        assertTrue(state.copy(testCase=true,published=true).complete)
+        assertTrue(state.copy(testCase=true,published=true,reports=true).complete)
     }
 }

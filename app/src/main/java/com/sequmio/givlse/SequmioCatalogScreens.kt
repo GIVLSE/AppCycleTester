@@ -62,6 +62,8 @@ internal fun SequmioCommunityCatalog(
     val repo = remember(account) { CommunityRepository(account) }
     var published by remember { mutableStateOf<List<PublishedApp>>(emptyList()) }
     val uid = account.profile?.uid
+    val reports = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
+    var askReports by remember(uid) { mutableStateOf(false) }
     val joinStore = remember(context, uid) { uid?.let { PendingJoinStore(context, it) } }
     var pending by remember(uid) { mutableStateOf(joinStore?.load().orEmpty()) }
     var joined by remember(uid) { mutableStateOf<Set<String>>(emptySet()) }
@@ -491,6 +493,10 @@ internal fun SequmioCommunityCatalog(
             }
             }
             if (notice.isNotBlank()) Text(notice, color = SeqColors.Muted)
+            if (askReports && uid != null) QaReportsConsentDialog(onDismiss = { askReports = false }, onEnable = {
+                if (reports.setFor(uid,true)) notice = "QA Reports enabled. Confirm to finish joining."
+                askReports = false
+            })
             if (member || owned) {
                 if (!owned) {
                     SeqCard(Modifier.fillMaxWidth()) {
@@ -510,7 +516,8 @@ internal fun SequmioCommunityCatalog(
                 SeqGlassButton(
                     title = "Confirm", tint = SeqColors.Success,
                     onClick = {
-                        scope.launch {
+                        if (!reports.enabled) { askReports = true }
+                        else scope.launch {
                             busy = true
                             try {
                                 repo.confirmJoin(app, steps.groupConfirmed, steps.optInConfirmed, local != null)

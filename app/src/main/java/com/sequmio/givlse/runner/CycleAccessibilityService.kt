@@ -339,6 +339,12 @@ class CycleAccessibilityService : AccessibilityService() {
     fun start(newPlan: TestPlan): String? {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (!store.accessConsentGiven()) return "Review the Accessibility disclosure first"
+        if (newPlan.targets.any { it.origin == "community" }) {
+            val uid = com.sequmio.givlse.data.QaLocalAccount.uid(this)
+            if (uid == null || newPlan.targets.any { it.origin == "community" && it.ownerUid != uid } ||
+                !com.sequmio.givlse.data.CloudUploadPrefs(this).enabledFor(uid))
+                return "Sign in and enable QA Reports to run community tests."
+        }
         if (instance !== this || !hasSystemConnection()) return "Runner service is disconnected"
         if (recorder != null || elementPicker != null) return "Finish recording or element selection first"
         newPlan.validate()?.let { return it }

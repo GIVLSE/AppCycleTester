@@ -82,7 +82,10 @@ class SequmioAccount(context: Context) {
         }
     }
 
-    init { auth?.addAuthStateListener(authListener) }
+    init {
+        CloudUploadPrefs(appContext) // migrate legacy consent before a new login can change accounts
+        auth?.addAuthStateListener(authListener)
+    }
 
     suspend fun signIn(activity: Activity) {
         val firebaseAuth = auth ?: run {
@@ -251,6 +254,7 @@ class SequmioAccount(context: Context) {
             }
             current.delete().await()
             com.sequmio.givlse.data.PendingJoinStore(appContext, uid).clear()
+            CloudUploadPrefs(appContext).clear(uid)
             com.sequmio.givlse.data.QaProgressStore(appContext).clear(uid)
             com.sequmio.givlse.data.EvidenceStore(appContext).clear(uid)
             com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
@@ -268,7 +272,7 @@ class SequmioAccount(context: Context) {
     }
 
     suspend fun signOut() {
-        CloudUploadPrefs(appContext).enabled = false
+        // Keep the account-specific report consent; no uploads while signed out.
         auth?.currentUser?.uid?.let {
             com.sequmio.givlse.data.QaProgressSync.cancel(appContext,it)
             com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false)
@@ -277,8 +281,7 @@ class SequmioAccount(context: Context) {
         profile = null
         com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
         dailyDigest = false
-        CloudUploadPrefs(appContext).enabled = false
-        status = "Signed out. Automatic report sharing was disabled."
+        status = "Signed out. QA report preference is retained for this account; screenshots are disabled."
         try {
             CredentialManager.create(appContext).clearCredentialState(
                 ClearCredentialStateRequest()

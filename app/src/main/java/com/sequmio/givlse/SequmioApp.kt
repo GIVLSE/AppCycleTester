@@ -102,6 +102,11 @@ internal fun SequmioApp(
     var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
+    val uploadPrefs = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
+    var reportConsentRevision by remember { mutableIntStateOf(0) }
+    val reportsEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) { uploadPrefs.enabled }
+    var reportConsentFor by remember(ownerUid) { mutableStateOf<String?>(null) }
+    var consentFromOnboarding by remember(ownerUid) { mutableStateOf(false) }
     var onboardingStep by rememberSaveable { mutableIntStateOf(store.onboardingStep()) }
     var onboardingChoice by rememberSaveable { mutableStateOf("runner") }
     var onboardingReturn by rememberSaveable { mutableStateOf(Page.RUNNER) }
@@ -347,6 +352,11 @@ internal fun SequmioApp(
     }
     fun start() {
         if (plan.targets.isEmpty()) { page = Page.PLAN; return }
+        if (plan.targets.any { it.origin == "community" } && !uploadPrefs.enabled) {
+            if (ownerUid == null) { message = "Sign in to run community tests."; openSettings() }
+            else { consentFromOnboarding = false; reportConsentFor = ownerUid }
+            return
+        }
         if (!consent || !isSequmioAccessibilityEnabled(context)) {
             openPermissions(Page.RUNNER)
             return
@@ -373,7 +383,8 @@ internal fun SequmioApp(
         testCase = publishedOwned.isNotEmpty() || (ownAppDraft.scenarioJson.isNotBlank() && runCatching {
             ScenarioCodec.parseAll(ownAppDraft.scenarioJson,ownAppDraft.packageName)
         }.isSuccess),
-        published = publishedOwned.isNotEmpty()
+        published = publishedOwned.isNotEmpty(),
+        reports = reportsEnabled
     )
     val mainTabs = listOf(Page.RUNNER, Page.APP_LIST, Page.MY_APP, Page.HISTORY)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -421,6 +432,8 @@ internal fun SequmioApp(
                     onPermissions = { openPermissions(Page.ONBOARDING) },
                     onNotifications = requestNotificationPermission,
                     onSkip = { finishOnboarding(onboardingReturn) },
+                    reportsEnabled = reportsEnabled,
+                    onEnableReports = { consentFromOnboarding = true; reportConsentFor = ownerUid },
                     onFinish = {
                         val destination = when(onboardingChoice) {
                             "publish" -> Page.MY_APP
@@ -448,6 +461,9 @@ internal fun SequmioApp(
                         when(index) {
                             0 -> openSettings()
                             1 -> openPermissions(Page.RUNNER)
+                            2 -> if(ownerUid == null) openSettings() else {
+                                consentFromOnboarding = false; reportConsentFor = ownerUid
+                            }
                             else -> page = Page.MY_APP
                         }
                     },
@@ -727,6 +743,18 @@ internal fun SequmioApp(
                 onSelect = { index -> page = mainTabs[index] }
             )
         }
+    }
+    reportConsentFor?.let { uid ->
+        QaReportsConsentDialog(onDismiss = { reportConsentFor = null }, onEnable = {
+            if (uploadPrefs.setFor(uid,true)) {
+                reportConsentRevision++
+                if (consentFromOnboarding && page == Page.ONBOARDING) {
+                    onboardingStep = 4
+                    if (!store.onboardingFinished()) store.saveOnboardingStep(4)
+                }
+            }
+            reportConsentFor = null
+        })
     }
     completion?.let { result ->
         if (page == Page.RUNNER) RunCompletionDialog(result) {

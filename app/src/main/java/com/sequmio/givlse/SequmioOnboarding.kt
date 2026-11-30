@@ -41,13 +41,13 @@ private val IntroMuted = Color(0xFFBAC1D4)
 
 internal data class GettingStartedState(
     val signedIn: Boolean, val accessibility: Boolean, val details: Boolean,
-    val testCase: Boolean, val published: Boolean
+    val testCase: Boolean, val published: Boolean, val reports: Boolean = false
 ) {
-    val checks: List<Boolean> get() = listOf(signedIn,accessibility,details,testCase,published)
+    val checks: List<Boolean> get() = listOf(signedIn,accessibility,reports,details,testCase,published)
     val complete: Boolean get() = checks.all { it }
 }
 private val setupLabels = listOf("Sign in with Google","Enable Accessibility Service",
-    "Add your app details","Create your first test case","Publish to App List")
+    "Enable QA Reports","Add your app details","Create your first test case","Publish to App List")
 
 @Composable
 private fun IntroHero(icon: ImageVector, color: Color = IntroPurple, google: Boolean = false, logo: Boolean = false) {
@@ -114,7 +114,8 @@ private fun IntroStatus(title: String,done: Boolean) {
 internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
     consent: Boolean,accessibilityReady: Boolean,systemEnabled: Boolean,notificationsGranted: Boolean,
     onStep: (Int)->Unit,onChoice: (String)->Unit,onPermissions: ()->Unit,
-    onNotifications: ()->Unit,onSkip: ()->Unit,onFinish: ()->Unit) {
+    onNotifications: ()->Unit,onSkip: ()->Unit,onFinish: ()->Unit,
+    reportsEnabled: Boolean, onEnableReports: ()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val signedIn=account.profile!=null
@@ -134,7 +135,7 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
             if(step>0) IconButton(onClick={onStep(step-1)},enabled=!account.busy) {
                 Icon(Icons.Outlined.ArrowBack,"Previous step",tint=Color.White)
             } else Spacer(Modifier.width(48.dp))
-            Text(if(step==0) "" else "$step / 5",color=Color.White,fontWeight=FontWeight.Medium,
+            Text(if(step==0) "" else "$step / 6",color=Color.White,fontWeight=FontWeight.Medium,
                 modifier=Modifier.weight(1f),textAlign=TextAlign.Center)
             TextButton(onClick=onSkip,enabled=!account.busy) { Text("Skip",color=IntroMuted) }
         }
@@ -177,36 +178,47 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
                     } else IntroStatus("Notifications allowed",true)
                 }
                 3 -> {
+                    IntroHero(Icons.Outlined.FactCheck)
+                    IntroHeading("Step 3 — Enable QA Reports","Share useful test results with app developers. Required for community testing; local tests remain available without sharing.")
+                    IntroRow(Icons.Outlined.CheckCircle,"PASS & FAIL results","Scenario and step outcomes")
+                    IntroRow(Icons.Outlined.PhoneAndroid,"Device and app versions","Tester account ID, device model, Android and app build")
+                    IntroRow(Icons.Outlined.Schedule,"Test duration","Scenario names, step timings and technical results")
+                    IntroStatus("QA Reports enabled",reportsEnabled)
+                    Text("Metadata is sent automatically via Firebase to the tested app developer after a test. No screen contents or typed text. Screenshots require separate consent. You can disable sharing in Settings and continue local testing.",
+                        color=IntroMuted,fontSize=12.sp,textAlign=TextAlign.Center)
+                }
+                4 -> {
                     IntroHeading("How Sequmio works","A simple workflow to automate testing and collect QA results.")
                     IntroRow(Icons.Outlined.PhoneAndroid,"Add your app","Enter your app details and closed testing links.",Color(0xFF367BE4))
                     IntroRow(Icons.Outlined.RadioButtonChecked,"Create test cases","Record actions, add a verification, validate and run your scenario.")
                     IntroRow(Icons.Outlined.PlayArrow,"Run test plans","Join community apps, install them, and run their scenarios automatically.",Color(0xFF26975D))
-                    Text("Publish your app to App List so other testers can run your scenarios. Sharing detailed QA reports is optional.",
+                    Text("Publish your app to App List so other testers can run your scenarios. Community testing requires QA report sharing; local tests do not.",
                         color=IntroMuted,fontSize=13.sp,textAlign=TextAlign.Center)
                 }
-                4 -> {
+                5 -> {
                     IntroHeading("What would you like to do first?","Choose an action to get started.")
                     IntroRow(Icons.Outlined.Add,"Publish My App","Add your application and create a test case.",selected=choice=="publish",onClick={onChoice("publish")})
                     IntroRow(Icons.Outlined.GridView,"Explore App List","Discover community apps and add them to your test plan.",color=Color(0xFF69738D),selected=choice=="explore",onClick={onChoice("explore")})
                     IntroRow(Icons.Outlined.VerifiedUser,"Set Up Permissions","Review and configure permissions.",color=Color(0xFF69738D),selected=choice=="permissions",onClick={onChoice("permissions")})
                     TextButton(onClick={onChoice("runner")}) { Text("Start with Runner",color=if(choice=="runner") Color.White else IntroMuted) }
                 }
-                5 -> {
+                6 -> {
                     IntroHero(Icons.Outlined.CheckCircle,IntroGreen)
-                    IntroHeading(if(signedIn && ready) "You’re all set!" else "You’re ready to explore",
+                    IntroHeading(if(signedIn && ready && reportsEnabled) "You’re all set!" else "You’re ready to explore",
                         "Publish your app, create test cases, and run tests with the Sequmio community.")
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF302450)).padding(15.dp)) {
                         IntroStatus("Signed in with Google",signedIn)
                         IntroStatus("Accessibility enabled",ready)
+                        IntroStatus("QA Reports enabled",reportsEnabled)
                         IntroStatus("Learned how it works",true)
                     }
-                    if(!signedIn || !ready) Text("You can complete the remaining setup in Settings at any time.",color=IntroMuted,fontSize=13.sp,textAlign=TextAlign.Center)
+                    if(!signedIn || !ready || !reportsEnabled) Text("You can complete the remaining setup in Settings at any time.",color=IntroMuted,fontSize=13.sp,textAlign=TextAlign.Center)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.Center) {
-            repeat(6) { index ->
+            repeat(7) { index ->
                 Box(Modifier.padding(horizontal=4.dp).size(8.dp).clip(CircleShape)
                     .background(if(index==step) Color.White else IntroPurple.copy(alpha=.25f)))
             }
@@ -236,9 +248,20 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
                     Text("Set up later",color=IntroMuted)
                 }
             }
-            3 -> SeqPrimaryButton("Continue",{onChoice("publish");onStep(4)},Modifier.fillMaxWidth())
-            4 -> SeqPrimaryButton("Continue",{onStep(5)},Modifier.fillMaxWidth())
-            5 -> SeqPrimaryButton("Go to Sequmio",onFinish,Modifier.fillMaxWidth(),icon=Icons.Outlined.ArrowForward)
+            3 -> {
+                SeqPrimaryButton(if(reportsEnabled) "Continue" else "Enable QA Reports",
+                    { if(reportsEnabled) onStep(4) else onEnableReports() },Modifier.fillMaxWidth(),
+                    enabled=signedIn && !account.busy)
+                if(!reportsEnabled) TextButton(onClick={onStep(4)},modifier=Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Continue with local testing only",color=IntroMuted)
+                }
+                if(!signedIn) TextButton(onClick={onStep(1)},modifier=Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Sign in to enable reports",color=IntroPurple)
+                }
+            }
+            4 -> SeqPrimaryButton("Continue",{onChoice("publish");onStep(5)},Modifier.fillMaxWidth())
+            5 -> SeqPrimaryButton("Continue",{onStep(6)},Modifier.fillMaxWidth())
+            6 -> SeqPrimaryButton("Go to Sequmio",onFinish,Modifier.fillMaxWidth(),icon=Icons.Outlined.ArrowForward)
         }
     }
 }
@@ -252,7 +275,7 @@ internal fun SequmioGettingStarted(state: GettingStartedState,onSelect: (Int)->U
                 Icon(Icons.Outlined.FactCheck,null,tint=SeqColors.Primary,modifier=Modifier.size(24.dp))
                 Column(Modifier.weight(1f).clickable {expanded=!expanded}.padding(horizontal=9.dp)) {
                     Text("Getting Started",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                    Text("$count / 5 completed",fontSize=11.sp,color=SeqColors.Muted)
+                    Text("$count / ${state.checks.size} completed",fontSize=11.sp,color=SeqColors.Muted)
                 }
                 IconButton(onClick={expanded=!expanded}) {
                     Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
@@ -260,7 +283,7 @@ internal fun SequmioGettingStarted(state: GettingStartedState,onSelect: (Int)->U
                 }
                 IconButton(onClick=onDismiss) {Icon(Icons.Outlined.Close,"Hide getting started")}
             }
-            LinearProgressIndicator(progress={count/5f},modifier=Modifier.fillMaxWidth(),color=IntroPurple)
+            LinearProgressIndicator(progress={count/state.checks.size.toFloat()},modifier=Modifier.fillMaxWidth(),color=IntroPurple)
             if(expanded) {
                 Spacer(Modifier.height(5.dp))
                 setupLabels.forEachIndexed { index,label ->

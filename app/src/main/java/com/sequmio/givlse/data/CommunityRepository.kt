@@ -176,6 +176,7 @@ class CommunityRepository(private val account: SequmioAccount) {
 
     suspend fun confirmJoin(app: PublishedApp, group: Boolean, optIn: Boolean, install: Boolean) {
         val uid = requiredUid()
+        require(CloudUploadPrefs(account.evidenceContext()).enabledFor(uid)) { "Enable QA Reports to join community tests." }
         require(group && optIn && install) {
             "Complete the Group, Become a Tester and Install steps first."
         }

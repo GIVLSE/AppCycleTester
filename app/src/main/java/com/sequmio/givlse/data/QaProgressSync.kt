@@ -17,19 +17,20 @@ import java.util.concurrent.TimeUnit
 /** A durable private date sync, independent of the QA-report-sharing switch. */
 internal object QaProgressSync {
     private fun name(uid: String) = "qa_progress_sync_" + uid
-    fun enqueue(context: Context, uid: String) {
+    fun enqueue(context: Context, uid: String, forceRecovery: Boolean = false) {
         if (uid.isBlank() || QaLocalAccount.uid(context) != uid) return
         val store = QaProgressStore(context)
         if (store.syncBlocked(uid)) return
         store.setSyncStatus(uid,"Sync pending")
         val request=OneTimeWorkRequestBuilder<QaProgressSyncWorker>()
-            .setInputData(workDataOf("uid" to uid))
+            .setInputData(workDataOf("uid" to uid, "forceRecovery" to forceRecovery))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .build()
         // Serialize local syncs. An update made during a running sync gets a successor.
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            name(uid),ExistingWorkPolicy.APPEND_OR_REPLACE,request)
+            name(uid),if(forceRecovery) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE,request)
+        Log.d("SequmioProgress","Progress sync queued (manual=$forceRecovery)")
     }
     fun cancel(context: Context,uid: String) {
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(name(uid))
@@ -49,9 +50,18 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
         val app=QaLocalAccount.app(applicationContext) ?: return Result.success()
         val db=FirebaseFirestore.getInstance(app)
         val today=LocalDate.now()
+        val forceRecovery=inputData.getBoolean("forceRecovery",false)
+        Log.d("SequmioProgress","Progress sync started (manual=$forceRecovery, attempt=$runAttemptCount)")
         val collection=db.collection("users").document(uid).collection("qaProgress")
         try {
             withTimeout(60_000L) {
+                // Reprocess only this account's retained terminal local reports.
+                val before = store.allDays(uid).values.sumOf { it.size }
+                for (report in RunReportStore(applicationContext).recent()) {
+                    requireCurrent()
+                    val json=org.json.JSONObject(report.rawJson)
+                    if(report.endedAt > 0 && json.optString("testerUid")==uid) store.record(json)
+                }
                 // Server reads, never overwrite local dates with an empty cached snapshot.
                 val cloud=collection.get(Source.SERVER).await().documents
                 requireCurrent()
@@ -78,7 +88,7 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                     }
                 }
                 push()
-                if(store.lastRecovery(uid)!=today.toString()) {
+                if(forceRecovery || store.lastRecovery(uid)!=today.toString() || store.allDays(uid).isEmpty()) {
                     // Previously shared PASS/FAIL cases can recover lost dates.
                     // Use current verified membership and exclude the user's own apps.
                     val joined=db.collection("memberships").whereEqualTo("userUid",uid)
@@ -111,17 +121,21 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                     store.markRecovered(uid,today.toString())
                 }
                 requireCurrent()
-                store.setSyncStatus(uid,"Progress synced")
+                val total = store.allDays(uid).values.sumOf { it.size }
+                store.markSyncSuccess(uid, System.currentTimeMillis())
+                store.setSyncStatus(uid,"Progress synced — $total saved app-days (+${(total-before).coerceAtLeast(0)} restored)")
+                Log.i("SequmioProgress","Progress synced: $total saved app-days")
             }
             return Result.success()
         } catch(e: kotlinx.coroutines.TimeoutCancellationException) {
-            if(current()) store.setSyncStatus(uid,"Sync pending — timed out")
+            if(current()) { store.setSyncStatus(uid,"Sync pending — timed out"); Log.w("SequmioProgress","Progress sync timed out") }
             return if(current() && runAttemptCount<8) Result.retry() else Result.success()
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) {
             if(!current()) return Result.success()
             Log.w("SequmioProgress","Private progress sync incomplete",e)
-            store.setSyncStatus(uid,"Sync pending — reconnect or retry")
+            val reason = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: e.javaClass.simpleName
+            store.setSyncStatus(uid,"Sync pending — $reason")
             return if(runAttemptCount<8) Result.retry() else Result.success()
         }
     }
