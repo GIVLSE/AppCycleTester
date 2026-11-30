@@ -75,9 +75,9 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
                 IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
                 IconButton(onClick = onNotificationSettings) { Icon(Icons.Outlined.Notifications, "Notification settings") }
             }
-            Text(if (!pushReady) "Push registration pending. Tap Refresh to retry."
+            Text(if (!pushReady) "Background checks not configured. Tap Refresh to retry."
                 else if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "Allow notifications in Android settings."
-                else "Push notifications configured", color = SeqColors.Muted, fontSize = 12.sp)
+                else "Notifications enabled · background checks every 15 min or later", color = SeqColors.Muted, fontSize = 12.sp)
             DisposableEffect(uid, retry) {
                 val registration = db.collection("supportThreads").orderBy("updatedAt", Query.Direction.DESCENDING)
                     .limit(100).addSnapshotListener { snap, err ->

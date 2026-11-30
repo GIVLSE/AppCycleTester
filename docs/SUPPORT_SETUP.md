@@ -1,14 +1,7 @@
-# Sequmio Support setup — 1.5.3
+# Sequmio Support setup — 1.5.3 (Spark)
 
-Before distribution, deploy current Firestore rules and the new supportMessageNotification function to the existing Firebase project. The existing dailyQaSummary function and its mail secrets are unchanged.
+Deploy the current Firestore rules and create supportConfig/admin with uid and email (verified Google account). No Cloud Functions, FCM, composite indexes or Blaze are required. Existing dailyQaSummary is unchanged.
 
-1. Firebase Console > Authentication > Users: find the intended Google account and copy its UID.
-2. Firestore > Data: create collection supportConfig, document admin, with two string fields: uid (exact Firebase Authentication UID) and email (exact verified Google email). Set these in the console, never in the app or a public repository. The rules require both values and Google sign-in with verified email. No client may modify the config.
-3. Deploy firestore.rules. No additional composite indexes are needed; supportThreads.updatedAt and messages.createdAt use standard single-field indexes.
-4. Deploy only functions:supportMessageNotification (requires Cloud Functions deployment permissions, Blaze and an enabled Firebase Cloud Messaging API).
-5. On the administrator's phone, sign in to the configured Google account, allow Android notifications, open Settings > Support and refresh if push registration is pending. Verify a device doc exists under supportConfig/admin/devices. Do not copy or publish its token.
-6. Send a message from a different Google account. Confirm private chat and inbox appear, Android push opens Support, and administrator can reply. Check that a third account cannot read the conversation. Notifications contain no message content. Data-only FCM depends on connectivity, Google Play services, and Android background restrictions; force-stop can prevent delivery until reopening.
+On the administrator device, sign in with the configured Google account, allow Android notifications, open Settings > Support. Send a message from another account and verify the inbox and local notification. While the app is running, a Firestore listener detects incoming messages; WorkManager checks the latest 100 threads at intervals of at least 15 minutes when closed. Android may delay checks or stop them until reopening after force-stop. Only the latest outstanding user message per thread triggers an alert; duplicates are suppressed on each device. No message text appears in alerts. No reply push or email is included. Users who are not administrators do not schedule polling.
 
-Cloud Functions deploy command (from the correct checked-out repo, after selecting the existing Sequmio Firebase project): firebase deploy --only functions:supportMessageNotification
-
-The Android app registers administrator devices upon foreground/sign-in and opening Support. A token that changes while the app stays closed is refreshed on the next foreground. This version sends push to administrators only; no email notifications or user reply push are included.
+Verify account isolation, sign-out, notification permission, and foreground/background behavior on a physical device before production rollout.

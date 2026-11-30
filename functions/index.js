@@ -1,7 +1,5 @@
 "use strict";
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
 const { defineSecret } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldPath } = require("firebase-admin/firestore");
@@ -154,30 +152,3 @@ exports.dailyQaSummary = onSchedule({
   });
 });
 exports._test = { priorUtcDay, accumulate, escapeHtml };
-
-/** Generic data-only notification to verified administrator devices, never message text. */
-exports.supportMessageNotification = onDocumentCreated({
-  document: "supportThreads/{uid}/messages/{messageId}",
-  region: "europe-west1",
-}, async event => {
-  const message = event.data?.data();
-  if (!message || message.fromSupport !== false || message.authorUid !== event.params.uid) return;
-  const config = await db.doc("supportConfig/admin").get();
-  const adminUid = config.get("uid");
-  if (typeof adminUid !== "string" || !adminUid) return;
-  const devices = await config.ref.collection("devices").where("uid", "==", adminUid).limit(100).get();
-  if (devices.empty) return;
-  const valid = devices.docs.filter(d => typeof d.get("token") === "string" && d.get("token").length > 0);
-  if (!valid.length) return;
-  const result = await getMessaging().sendEachForMulticast({
-    tokens: valid.map(d => d.get("token")),
-    data: { kind: "support", recipientUid: adminUid },
-    android: { priority: "high", ttl: 3600000 },
-  });
-  await Promise.all(result.responses.map(async (r, i) => {
-    if (!r.success && ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(r.error?.code)) {
-      await valid[i].ref.delete();
-    }
-  }));
-  console.log("Support push delivery", { success: result.successCount, failed: result.failureCount });
-});

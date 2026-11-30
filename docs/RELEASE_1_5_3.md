@@ -25,6 +25,6 @@ QA sharing setup:
 
 Support:
 - Private authenticated conversations, administrator inbox and replies, live Firestore updates.
-- Data-only FCM push to administrator's registered Android devices. Requires notification permission and Google Play services. Open Support by tapping alert. No email address in source; configure supportConfig/admin with exact verified Google email and Firebase Auth UID in Firebase Console.
-- Deploy Firestore rules and supportMessageNotification Cloud Function before distributing. No new composite index. Do not change existing QA digest function.
+- Administrator local notifications via live Firestore listener and periodic WorkManager checks (15 minutes or later). Spark-compatible; no Cloud Function or FCM.
+- Deploy existing support Firestore rules and configure supportConfig/admin. No new composite index.
 - Verify real device push while app is foreground/background, admin authorization, two-user isolation, account cleanup, notification permission and sign-out. No CI until requested.

@@ -103,8 +103,21 @@ internal fun SequmioApp(
     var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
+    var supportMonitor by remember(ownerUid) { mutableStateOf(false) }
     LaunchedEffect(ownerUid, permissionRefreshToken) {
-        if (ownerUid != null) SupportPush.registerIfAdmin(context, account)
+        if (ownerUid != null) {
+            SupportPush.registerIfAdmin(context, account)
+            supportMonitor = SupportPush.registered(context, ownerUid)
+        }
+    }
+    DisposableEffect(ownerUid, supportMonitor) {
+        val listener = if (ownerUid != null && supportMonitor)
+            account.cloudStore()?.let { db ->
+                SupportPush.query(db).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
+                    if (error == null && snapshot != null) SupportPush.inspect(context, ownerUid, snapshot)
+                }
+            } else null
+        onDispose { listener?.remove() }
     }
     LaunchedEffect(supportOpenVersion) {
         if (supportOpenVersion > 0) page = Page.SUPPORT
