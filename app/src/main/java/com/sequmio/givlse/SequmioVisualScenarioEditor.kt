@@ -352,7 +352,7 @@ internal fun SequmioVisualScenarioEditor(
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { addKind = "" }) { Text("Cancel") } })
+        }, confirmButton = { SeqDialogButton(secondary = true, onClick = { addKind = "" }) { Text("Cancel") } })
     if (editing in steps.indices && !showJson && !pickPending) {
         val index = editing
         val step = JSONObject(steps[index])
@@ -509,11 +509,11 @@ internal fun SequmioVisualScenarioEditor(
                         }, enabled = !pickPending) { Text("Delete", color = SeqColors.Error) }
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { editing = -1 }, enabled = !pickPending) { Text("Done") } })
+            }, confirmButton = { SeqDialogButton(onClick = { editing = -1 }, enabled = !pickPending) { Text("Done") } })
     }
     if (leaveConfirm) AlertDialog(onDismissRequest = { leaveConfirm = false },
         title = { Text("Discard unsaved changes?") },
         text = { Text("Saved test cases are not affected.") },
-        confirmButton = { TextButton(onClick = onBack) { Text("Discard") } },
-        dismissButton = { TextButton(onClick = { leaveConfirm = false }) { Text("Keep editing") } })
+        confirmButton = { SeqDialogButton(destructive = true, onClick = onBack) { Text("Discard") } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = { leaveConfirm = false }) { Text("Keep editing") } })
 }

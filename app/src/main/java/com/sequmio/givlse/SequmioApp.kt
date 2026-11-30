@@ -68,13 +68,14 @@ private const val RUNNER_DISCONNECTED_MESSAGE =
     "Android access is enabled, but Runner is not connected. Retry connection below."
 
 private enum class Page { RUNNER, APP_LIST, PLAN_APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
-    SETTINGS, ABOUT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS }
+    SETTINGS, ABOUT, SUPPORT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
 
 @Composable
 internal fun SequmioApp(
     permissionRefreshToken: Int,
     systemAccessibilityEnabled: Boolean,
     resultOpenVersion: Int,
+    supportOpenVersion: Int,
     requestNotificationPermission: () -> Unit,
     refreshRunnerConnection: () -> Unit,
     openAccessibility: () -> Unit,
@@ -102,6 +103,46 @@ internal fun SequmioApp(
     var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
+    var supportMonitor by remember(ownerUid) { mutableStateOf(false) }
+    LaunchedEffect(ownerUid, permissionRefreshToken) {
+        if (ownerUid != null) {
+            SupportPush.registerIfAdmin(context, account)
+            supportMonitor = SupportPush.registered(context, ownerUid)
+        }
+    }
+    DisposableEffect(ownerUid, supportMonitor) {
+        val listener = if (ownerUid != null && supportMonitor)
+            account.cloudStore()?.let { db ->
+                SupportPush.query(db).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
+                    if (error == null && snapshot != null) SupportPush.inspect(context, ownerUid, snapshot)
+                }
+            } else null
+        onDispose { listener?.remove() }
+    }
+    LaunchedEffect(supportOpenVersion) {
+        if (supportOpenVersion > 0) page = Page.SUPPORT
+    }
+    val uploadPrefs = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
+    var reportConsentRevision by remember { mutableIntStateOf(0) }
+    val reportsEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) { uploadPrefs.enabled }
+    val evidenceEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) {
+        Build.VERSION.SDK_INT >= 34 && ownerUid?.let {
+            com.sequmio.givlse.data.EvidenceStore(context).enabled(it)
+        } == true
+    }
+    var reportConsentFor by remember(ownerUid) { mutableStateOf<String?>(null) }
+    var consentFromOnboarding by remember(ownerUid) { mutableStateOf(false) }
+    var onboardingStep by rememberSaveable { mutableIntStateOf(store.onboardingStep()) }
+    var onboardingChoice by rememberSaveable { mutableStateOf("runner") }
+    var onboardingReturn by rememberSaveable { mutableStateOf(Page.RUNNER) }
+    var checklistHidden by remember { mutableStateOf(store.gettingStartedHidden()) }
+    LaunchedEffect(Unit) {
+        if (!store.onboardingFinished() && page == Page.RUNNER && resultOpenVersion == 0 &&
+            runner.phase !in listOf(RunPhase.RUNNING,RunPhase.PAUSED,RunPhase.FINISHED)) {
+            if (!store.onboardingStarted() && (consent || plan.targets.isNotEmpty() || ownerUid != null)) store.finishOnboarding()
+            else { store.startOnboarding(); page = Page.ONBOARDING }
+        }
+    }
     var joinedPublished by remember(ownerUid) { mutableStateOf<List<PublishedApp>?>(null) }
     var excludedJoined by remember(ownerUid) {
         mutableStateOf(ownerUid?.let(store::excludedJoinedApps).orEmpty())
@@ -204,10 +245,12 @@ internal fun SequmioApp(
     LaunchedEffect(connected) {
         if (connected && message == RUNNER_DISCONNECTED_MESSAGE) message = ""
     }
-    val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
+    val notificationsGranted = remember(permissionRefreshToken) {
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED)
+    }
     val openPrivacy = {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://givlse.github.io/AppCycleTester/privacy.html"))
@@ -215,6 +258,13 @@ internal fun SequmioApp(
     }
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     val reportRevision by RunReportStore.revision.collectAsState()
+    val progressRevision by com.sequmio.givlse.data.QaProgressStore.revision.collectAsState()
+    LaunchedEffect(ownerUid, permissionRefreshToken) {
+        ownerUid?.let { com.sequmio.givlse.data.QaProgressSync.enqueue(context,it) }
+    }
+    LaunchedEffect(ownerUid, page) {
+        if (page == Page.QA_PROGRESS) ownerUid?.let { com.sequmio.givlse.data.QaProgressSync.enqueue(context,it) }
+    }
     LaunchedEffect(ownerUid, joinedPublished, apps) {
         val uid = ownerUid
         if (uid != null && account.profile?.uid == uid && joinedPublished != null) {
@@ -329,6 +379,11 @@ internal fun SequmioApp(
     }
     fun start() {
         if (plan.targets.isEmpty()) { page = Page.PLAN; return }
+        if (plan.targets.any { it.origin == "community" } && !uploadPrefs.enabled) {
+            if (ownerUid == null) { message = "Sign in to run community tests."; openSettings() }
+            else { consentFromOnboarding = false; reportConsentFor = ownerUid }
+            return
+        }
         if (!consent || !isSequmioAccessibilityEnabled(context)) {
             openPermissions(Page.RUNNER)
             return
@@ -344,6 +399,20 @@ internal fun SequmioApp(
         if (message.isEmpty()) page = Page.RUNNER
     }
     fun requestStart() = start()
+    fun finishOnboarding(destination: Page) {
+        store.finishOnboarding()
+        page = destination
+    }
+    val gettingStarted = GettingStartedState(
+        signedIn = ownerUid != null,
+        accessibility = consent && connected,
+        details = publishedOwned.isNotEmpty() || ownAppDraft.validateDetails().isEmpty(),
+        testCase = publishedOwned.isNotEmpty() || (ownAppDraft.scenarioJson.isNotBlank() && runCatching {
+            ScenarioCodec.parseAll(ownAppDraft.scenarioJson,ownAppDraft.packageName)
+        }.isSuccess),
+        published = publishedOwned.isNotEmpty(),
+        reports = reportsEnabled
+    )
     val mainTabs = listOf(Page.RUNNER, Page.APP_LIST, Page.MY_APP, Page.HISTORY)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         if (page in mainTabs) {
@@ -381,6 +450,29 @@ internal fun SequmioApp(
         }
         Box(Modifier.weight(1f)) {
             when (page) {
+                Page.ONBOARDING -> SequmioOnboarding(
+                    step = onboardingStep, choice = onboardingChoice,
+                    account = account, consent = consent, accessibilityReady = connected,
+                    systemEnabled = systemAccessibilityEnabled, notificationsGranted = notificationsGranted,
+                    onStep = { onboardingStep = it; if(!store.onboardingFinished()) store.saveOnboardingStep(it) },
+                    onChoice = { onboardingChoice = it },
+                    onPermissions = { openPermissions(Page.ONBOARDING) },
+                    onNotifications = requestNotificationPermission,
+                    onSkip = { finishOnboarding(onboardingReturn) },
+                    reportsEnabled = reportsEnabled,
+                    evidenceEnabled = evidenceEnabled,
+                    onEnableReports = { consentFromOnboarding = true; reportConsentFor = ownerUid },
+                    onFinish = {
+                        val destination = when(onboardingChoice) {
+                            "publish" -> Page.MY_APP
+                            "explore" -> Page.APP_LIST
+                            "permissions" -> Page.SETUP
+                            else -> onboardingReturn
+                        }
+                        if(destination == Page.SETUP) setupReturnPage = Page.RUNNER
+                        finishOnboarding(destination)
+                    }
+                )
                 Page.RUNNER -> Box(Modifier.fillMaxSize()) {
                     SeqRunnerAtmosphere(Modifier.matchParentSize())
                     SequmioHome(
@@ -391,7 +483,19 @@ internal fun SequmioApp(
                     onRetryConnection = refreshRunnerConnection,
                     onPause = { CycleAccessibilityService.instance?.pause() },
                     onResume = { CycleAccessibilityService.instance?.resume() },
-                    onStop = { CycleAccessibilityService.instance?.stop() }
+                    onStop = { CycleAccessibilityService.instance?.stop() },
+                    gettingStarted = if (!active && !recorder.recording && !checklistHidden && !gettingStarted.complete && completion == null) gettingStarted else null,
+                    onGettingStartedSelect = { index ->
+                        when(index) {
+                            0 -> openSettings()
+                            1 -> openPermissions(Page.RUNNER)
+                            2 -> if(ownerUid == null) openSettings() else {
+                                consentFromOnboarding = false; reportConsentFor = ownerUid
+                            }
+                            else -> page = Page.MY_APP
+                        }
+                    },
+                    onGettingStartedDismiss = { store.hideGettingStarted(true); checklistHidden = true }
                     )
                 }
                 Page.PLAN -> SequmioPlan(
@@ -620,16 +724,29 @@ internal fun SequmioApp(
                     onBack = { page = Page.MY_APP }
                 )
                 Page.QA_PROGRESS -> SequmioQaProgress(account, joinedPublished, apps,
-                    reportRevision, notificationsGranted, requestNotificationPermission,
+                    progressRevision, notificationsGranted, requestNotificationPermission,
                     onBack = { page = Page.APP_LIST })
                 Page.HISTORY -> SequmioHistory(runReports)
                 Page.SETTINGS -> SequmioSettings(
                     account = account,
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
-                    onDisplaySettings = openDisplaySettings,
-                    onAbout = { page = Page.ABOUT }
+                    onSupport = { page = Page.SUPPORT },
+                    onAbout = { page = Page.ABOUT },
+                    onGettingStarted = {
+                        store.hideGettingStarted(false); checklistHidden = false
+                        onboardingStep = 0; onboardingChoice = "runner"
+                        onboardingReturn = Page.SETTINGS; page = Page.ONBOARDING
+                    }
                 )
+                Page.SUPPORT -> SequmioSupport(account,
+                    onBack = { page = Page.SETTINGS },
+                    onSignIn = { openSettings() },
+                    onNotificationSettings = {
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails()
+                    })
                 Page.ABOUT -> {
                     androidx.activity.compose.BackHandler { page = Page.SETTINGS }
                     SequmioAbout(onBack = { page = Page.SETTINGS })
@@ -645,13 +762,15 @@ internal fun SequmioApp(
                     onConsent = { store.saveAccessConsent(); consent = true },
                     onBack = { page = setupReturnPage },
                     onAppInfo = openAppDetails,
-                    onAccessibility = openAccessibility,
-                    onAccessibilityList = openAccessibilityList,
+                    onAccessibility = openAccessibilityList,
                     onRetryConnection = refreshRunnerConnection,
-                    onNotifications = requestNotificationPermission,
-                    onDisplaySettings = openDisplaySettings,
-                    onPrivacy = openPrivacy,
-                    onStart = { start() }
+                    onNotifications = {
+                        // System settings work for both first-time grant and permanently denied permissions.
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails()
+                    },
+                    onDisplaySettings = openDisplaySettings
                 )
             }
         }
@@ -661,6 +780,20 @@ internal fun SequmioApp(
                 onSelect = { index -> page = mainTabs[index] }
             )
         }
+    }
+    reportConsentFor?.let { uid ->
+        QaReportsConsentDialog(onDismiss = { reportConsentFor = null }, onEnable = { includeEvidence ->
+            val saved = enableQaSharing(context, uid, includeEvidence)
+            reportConsentRevision++
+            if (saved) {
+                reportConsentFor = null
+                if (consentFromOnboarding && page == Page.ONBOARDING) {
+                    onboardingStep = 4
+                    if (!store.onboardingFinished()) store.saveOnboardingStep(4)
+                }
+            }
+            saved
+        })
     }
     completion?.let { result ->
         if (page == Page.RUNNER) RunCompletionDialog(result) {
@@ -687,7 +820,10 @@ private fun SequmioHome(
     plan: TestPlan, runner: RunSnapshot, connected: Boolean, systemEnabled: Boolean, message: String,
     onStart: () -> Unit, onEdit: () -> Unit, onSetup: () -> Unit,
     onRetryConnection: () -> Unit,
-    onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit
+    onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit,
+    gettingStarted: GettingStartedState? = null,
+    onGettingStartedSelect: (Int) -> Unit = {},
+    onGettingStartedDismiss: () -> Unit = {}
 ) {
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     var appsCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -714,6 +850,9 @@ private fun SequmioHome(
     ) {
         item {
             SeqRunnerHero()
+        }
+        if (gettingStarted != null) item {
+            SequmioGettingStarted(gettingStarted,onGettingStartedSelect,onGettingStartedDismiss)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {

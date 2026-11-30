@@ -40,6 +40,20 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['displayName','email','photoUrl','lastLogin','dailyDigest']);
       allow delete: if owner(userId);
     }
+    // Private account progress: one bounded date set per tested application.
+    // No developer access, no screenshots or test contents. A missing profile
+    // blocks writes during account deletion; owner cleanup remains possible.
+    match /users/{userId}/qaProgress/{appId} {
+      allow read, delete: if owner(userId);
+      allow create, update: if owner(userId)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && appId.matches('[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+')
+        && appId.size() <= 255
+        && request.resource.data.keys().hasOnly(['days'])
+        && request.resource.data.keys().hasAll(['days'])
+        && request.resource.data.days is list
+        && request.resource.data.days.size() <= 61;
+    }
     match /apps/{appId} {
       // A first publish reads the target document in a transaction before creating it.
       // Permit authenticated reads of a missing document only; existing drafts stay private.
@@ -175,6 +189,121 @@ service cloud.firestore {
       allow delete: if owner(resource.data.userUid);
       allow update: if false;
     }
+
+    function discussionApp(appId) {
+      return get(/databases/$(database)/documents/apps/$(appId));
+    }
+    function discussionMember(appId) {
+      return signedIn() && discussionApp(appId).data.status == 'published' &&
+        (discussionApp(appId).data.ownerUid == request.auth.uid ||
+         (exists(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + appId)) &&
+          get(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + appId)).data.selfConfirmed == true));
+    }
+    match /appComments/{commentId} {
+      allow get, list: if signedIn() && (resource.data.authorUid == request.auth.uid ||
+        discussionMember(resource.data.appId) ||
+        discussionApp(resource.data.appId).data.ownerUid == request.auth.uid);
+      allow create: if signedIn() && discussionMember(request.resource.data.appId)
+        && request.resource.data.keys().hasOnly(['appId','authorUid','authorName','photoUrl','body','replyTo','createdAt','termsVersion'])
+        && request.resource.data.keys().hasAll(['appId','authorUid','authorName','photoUrl','body','replyTo','createdAt','termsVersion'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 120
+        && (request.resource.data.authorName == 'Tester' || request.resource.data.authorName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName)
+        && request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048
+        && (request.resource.data.photoUrl == '' || request.resource.data.photoUrl == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.photoUrl)
+        && (request.resource.data.photoUrl == '' || request.resource.data.photoUrl.matches('https://([A-Za-z0-9-]+\\.)*googleusercontent\\.com/.*'))
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 1000
+        && request.resource.data.termsVersion == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.replyTo is string
+        && (request.resource.data.replyTo == '' ||
+          (exists(/databases/$(database)/documents/appComments/$(request.resource.data.replyTo)) &&
+           get(/databases/$(database)/documents/appComments/$(request.resource.data.replyTo)).data.appId == request.resource.data.appId));
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid ||
+        discussionApp(resource.data.appId).data.ownerUid == request.auth.uid);
+    }
+    match /contentReports/{reportId} {
+      allow create: if signedIn() && discussionMember(request.resource.data.appId)
+        && request.resource.data.keys().hasOnly(['reporterUid','appId','commentId','reportedUid','kind','reason','createdAt'])
+        && request.resource.data.keys().hasAll(['reporterUid','appId','commentId','reportedUid','kind','reason','createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reportedUid != request.auth.uid
+        && request.resource.data.kind in ['comment','user']
+        && request.resource.data.reason is string && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/appComments/$(request.resource.data.commentId))
+        && get(/databases/$(database)/documents/appComments/$(request.resource.data.commentId)).data.appId == request.resource.data.appId
+        && get(/databases/$(database)/documents/appComments/$(request.resource.data.commentId)).data.authorUid == request.resource.data.reportedUid;
+      allow read, delete: if owner(resource.data.reporterUid);
+      allow update: if false;
+    }
+    match /discussionBlocks/{uid}/users/{target} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && target != uid
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+    }
+
+
+    // Private support conversations: verified Google administrator + per-user ownership.
+    function supportAdmin() {
+      return signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com'
+        && exists(/databases/$(database)/documents/supportConfig/admin)
+        && get(/databases/$(database)/documents/supportConfig/admin).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/supportConfig/admin).data.email == request.auth.token.get('email', '');
+    }
+    function supportMember(uid) {
+      return owner(uid) || supportAdmin();
+    }
+    function validSupportThread(uid) {
+      let d = request.resource.data;
+      let m = getAfter(/databases/$(database)/documents/supportThreads/$(uid)/messages/$(d.lastMessageId)).data;
+      return d.keys().hasOnly(['ownerUid','ownerName','updatedAt','lastFromSupport','lastMessageId'])
+        && d.keys().hasAll(['ownerUid','ownerName','updatedAt','lastFromSupport','lastMessageId'])
+        && d.ownerUid == uid && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 120
+        && d.updatedAt == request.time && d.lastFromSupport == supportAdmin()
+        && d.lastMessageId is string && m.authorUid == request.auth.uid
+        && m.createdAt == request.time && m.fromSupport == d.lastFromSupport;
+    }
+    match /supportConfig/admin {
+      allow get: if supportAdmin();
+      allow list, write: if false;
+      match /devices/{deviceId} {
+        allow get, list, delete: if supportAdmin();
+        allow create, update: if supportAdmin()
+          && request.resource.data.keys().hasOnly(['uid','token','updatedAt'])
+          && request.resource.data.keys().hasAll(['uid','token','updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.token is string && request.resource.data.token.size() > 0
+          && request.resource.data.token.size() <= 4096 && request.resource.data.updatedAt == request.time;
+      }
+    }
+    match /supportThreads/{uid} {
+      allow get: if supportMember(uid);
+      allow list: if supportAdmin();
+      allow create: if owner(uid) && !supportAdmin() && validSupportThread(uid);
+      allow update: if supportMember(uid) && validSupportThread(uid)
+        && (!supportAdmin() || request.resource.data.ownerName == resource.data.ownerName);
+      allow delete: if owner(uid);
+      match /messages/{messageId} {
+        allow get, list: if supportMember(uid);
+        allow create: if supportMember(uid)
+          && request.resource.data.keys().hasOnly(['authorUid','fromSupport','body','createdAt'])
+          && request.resource.data.keys().hasAll(['authorUid','fromSupport','body','createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.fromSupport == supportAdmin()
+          && request.resource.data.body is string && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 2000 && request.resource.data.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/supportThreads/$(uid)).data.lastMessageId == messageId
+          && getAfter(/databases/$(database)/documents/supportThreads/$(uid)).data.updatedAt == request.time;
+        allow update: if false;
+        allow delete: if owner(uid);
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

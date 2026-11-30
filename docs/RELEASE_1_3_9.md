@@ -1,0 +1,4 @@
+# Sequmio 1.3.9 (42) — QA Progress restore
+
+BUG-139-01: reinstall reset locally stored QA activity.
+Private Firebase collection users/{uid}/qaProgress/{packageName}, bounded unique recent date sets merged by transactions. Local cache remains account-scoped, offline records are queued for retry, and login/resume/progress screen trigger sync. Previous local dates migrate automatically. Recent dates from existing shared PASS/FAIL reports for joined apps are recovered where available (using current device time zone). Manual days without any remaining local cache or cloud record cannot be recovered. Date sets deduplicate across devices; reminder preference stays local. Signed-in profile notice and privacy policy updated; account deletion removes private progress. QA report/screenshot consent unchanged. Requires deploying firestore.rules AND testRuns testerUid + endedAt index before release; verify index ready. No Runner/overlay changes.

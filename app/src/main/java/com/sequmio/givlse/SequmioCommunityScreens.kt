@@ -244,8 +244,9 @@ internal fun SequmioSettings(
     account: SequmioAccount,
     onBack: () -> Unit,
     onPermissions: () -> Unit,
-    onDisplaySettings: () -> Unit,
-    onAbout: () -> Unit
+    onSupport: () -> Unit,
+    onAbout: () -> Unit,
+    onGettingStarted: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -259,23 +260,33 @@ internal fun SequmioSettings(
         com.sequmio.givlse.runner.CycleAccessibilityService.instance?.refreshFloatingIndicator()
     }
     var shareResults by remember { mutableStateOf(uploadPrefs.enabled) }
-    var confirmSharing by remember { mutableStateOf(false) }
-    var autoEvidenceOptIn by remember(profile?.uid) { mutableStateOf(false) }
+    var confirmSharing by remember(profile?.uid) { mutableStateOf(false) }
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
-    var showSupport by remember { mutableStateOf(false) }
-    var showEvidence by remember { mutableStateOf(false) }
+    var showEvidence by remember(profile?.uid) { mutableStateOf(false) }
+    val evidenceStore = remember(context) { com.sequmio.givlse.data.EvidenceStore(context) }
+    var evidenceConsent by remember(profile?.uid) { mutableStateOf(profile?.uid?.let(evidenceStore::consent) == true) }
     val canShare = profile != null && account.configured
+    val evidenceEnabled = evidenceConsent && shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34
+    fun changeEvidence(desired: Boolean) {
+        if (desired) showEvidence = true
+        else {
+            profile?.uid?.let { evidenceStore.setEnabled(it, false) }
+            evidenceConsent = false
+        }
+    }
     LaunchedEffect(profile?.uid) {
         shareResults = uploadPrefs.enabled
+        evidenceConsent = profile?.uid?.let(evidenceStore::consent) == true
         if (profile != null) account.refreshDailyDigest()
     }
     fun changeSharing(desired: Boolean) {
         if (!canShare) return
-        if (desired) { autoEvidenceOptIn = false; confirmSharing = true } else {
+        if (desired) { confirmSharing = true } else {
             shareResults = false
             uploadPrefs.enabled = false
-            profile?.uid?.let { com.sequmio.givlse.data.EvidenceStore(context).setEnabled(it,false) }
+            profile?.uid?.let { evidenceStore.setEnabled(it,false) }
+            evidenceConsent = false
         }
     }
     Column(
@@ -288,10 +299,7 @@ internal fun SequmioSettings(
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = CircleShape, color = SeqColors.Primary.copy(alpha = 0.16f)) {
-                        Icon(Icons.Outlined.Person, null, tint = SeqColors.Primary,
-                            modifier = Modifier.padding(12.dp).size(28.dp))
-                    }
+                    SequmioUserAvatar(profile?.name.orEmpty(), profile?.photoUrl, 52.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(profile?.name?.ifBlank { "Google account" } ?: "Sign in with Google",
@@ -323,6 +331,7 @@ internal fun SequmioSettings(
                         }
                     }
                 }
+                Text("Signed-in accounts privately sync joined-app testing dates across devices. QA report sharing is separate and optional.",color=SeqColors.Muted,fontSize=12.sp)
                 if (profile != null) {
                     SeqGlassButton("Delete my Sequmio account", SeqColors.Error,
                         onClick = { confirmDeletion = true }, enabled = !account.busy,
@@ -359,7 +368,7 @@ internal fun SequmioSettings(
             }
         }
         SeqCard(Modifier.fillMaxWidth()) {
-            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", "Automatically share test results",
+            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", "Required for community tests; optional for local tests",
                 onClick = { showReports = true }, trailing = {
                     Switch(checked = shareResults && canShare, enabled = canShare,
                         onCheckedChange = { changeSharing(it) })
@@ -372,35 +381,32 @@ internal fun SequmioSettings(
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Image, "Screenshot Evidence",
                 "Optional automatic failure screenshots",
-                onClick = { showEvidence = true })
+                onClick = { changeEvidence(!evidenceEnabled) },
+                trailing = { Switch(checked = evidenceEnabled, onCheckedChange = { changeEvidence(it) }) })
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.VerifiedUser, "Permissions & Accessibility",
                 "Required for recording and automation", onClick = onPermissions)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Timer, "Android screen timeout",
-                "Configure screen timeout for test runs", onClick = onDisplaySettings)
-            SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
-                onClick = { showSupport = true })
+                onClick = onSupport)
+            SettingsRowDivider()
+            SettingsMenuRow(Icons.Outlined.CheckCircle, "Getting Started", "Review the setup guide",
+                onClick = onGettingStarted)
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Info, "About", "App version, build info, and legal",
                 onClick = onAbout)
         }
     }
-    if (showEvidence) EvidenceSettingsDialog(account, onDismiss = { showEvidence = false })
-    if (showSupport) {
-        AlertDialog(onDismissRequest = { showSupport = false },
-            title = { Text("Support") },
-            text = { Text("Coming soon") },
-            confirmButton = { TextButton(onClick = { showSupport = false }) { Text("Close") } })
-    }
+    if (showEvidence) EvidenceSettingsDialog(account,
+        onDismiss = { showEvidence = false },
+        onConsentChanged = { evidenceConsent = it })
     if (showReports) {
         AlertDialog(onDismissRequest = { showReports = false },
             title = { Text("QA Reports") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Share test metadata with the tested app's developer. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
+                    Text("Share test metadata with the tested app's developer. Required for community testing. Disabling sharing leaves local tests available. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
                         color = SeqColors.Muted, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Automatic sharing", Modifier.weight(1f))
@@ -408,6 +414,19 @@ internal fun SequmioSettings(
                             onCheckedChange = { desired ->
                                 showReports = false
                                 changeSharing(desired)
+                            })
+                    }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Screenshot Evidence", fontWeight = FontWeight.SemiBold)
+                            Text(if (android.os.Build.VERSION.SDK_INT >= 34) "Optional automatic failure screenshots"
+                                else "Requires Android 14+", color = SeqColors.Muted, fontSize = 12.sp)
+                        }
+                        Switch(checked = evidenceEnabled, enabled = shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34,
+                            onCheckedChange = { desired ->
+                                if (desired) showReports = false
+                                changeEvidence(desired)
                             })
                     }
                     if (!canShare) Text("Sign in to enable sharing.", color = SeqColors.Muted, fontSize = 12.sp)
@@ -423,43 +442,17 @@ internal fun SequmioSettings(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showReports = false }) { Text("Close") } })
+            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text("Close") } })
     }
     if (confirmSharing) {
-        AlertDialog(
-            onDismissRequest = { confirmSharing = false },
-            containerColor = SeqColors.CardRaised,
-            titleContentColor = SeqColors.Text,
-            textContentColor = SeqColors.Text,
-            title = { Text("Allow automatic QA report upload?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Following a completed or interrupted test, Sequmio may automatically send metadata to the app owner: account tester ID, device model, Android and build version, scenario steps, timing and outcomes. Metadata includes no screenshots or typed text.")
-                    if(android.os.Build.VERSION.SDK_INT>=34) {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=autoEvidenceOptIn,onCheckedChange={autoEvidenceOptIn=it})
-                            Text("Also automatically share failure screenshots",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                        }
-                        Text("Optional. When enabled, a failed assertion in a test you start captures the tested app window and automatically sends it to its developer via Firebase, without per-image review. Images may contain private information; use non-sensitive test data only. Disable in Settings at any time.",fontSize=12.sp,color=SeqColors.Muted)
-                    }
-                }
-            },
-            confirmButton = {
-                SeqTextButton(onClick = {
-                    uploadPrefs.enabled = true
-                    if(autoEvidenceOptIn && android.os.Build.VERSION.SDK_INT>=34) profile?.uid?.let {
-                        com.sequmio.givlse.data.EvidenceStore(context).setEnabled(it,true)
-                    }
-                    shareResults = true
-                    confirmSharing = false
-                }) { Text("Enable sharing") }
-            },
-            dismissButton = {
-                SeqTextButton(onClick = { confirmSharing = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
+        QaReportsConsentDialog(onDismiss = { confirmSharing = false }, onEnable = { includeEvidence ->
+            val uid = profile?.uid
+            val saved = uid != null && enableQaSharing(context, uid, includeEvidence)
+            shareResults = uploadPrefs.enabled
+            evidenceConsent = uid?.let(evidenceStore::consent) == true
+            if (saved) confirmSharing = false
+            saved
+        })
     }
     if (confirmDeletion) {
         AlertDialog(
@@ -472,7 +465,7 @@ internal fun SequmioSettings(
                 "profile and joined test memberships. It does not delete the " +
                 "Google account itself. Local test plans remain on this device.") },
             confirmButton = {
-                SeqTextButton(onClick = {
+                SeqDialogButton(destructive = true, onClick = {
                     confirmDeletion = false
                     scope.launch { account.deleteAccount() }
                 }, enabled = !account.busy) {
@@ -480,7 +473,7 @@ internal fun SequmioSettings(
                 }
             },
             dismissButton = {
-                SeqTextButton(onClick = { confirmDeletion = false }) { Text("Cancel") }
+                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text("Cancel") }
             }
         )
     }

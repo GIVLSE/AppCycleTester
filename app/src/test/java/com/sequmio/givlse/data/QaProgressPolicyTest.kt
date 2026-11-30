@@ -19,6 +19,17 @@ class QaProgressPolicyTest {
         assertFalse(QaProgressPolicy.qualifies(JSONObject().put("origin","community").put("confirmed",1)
             .put("scenarios",JSONArray().put(JSONObject().put("status","BLOCKED")))))
     }
+    @Test fun mergeAcrossDevicesAndReinstallDoesNotDuplicateDays() {
+        val today=LocalDate.parse("2026-11-30")
+        val cloud=setOf("2026-11-27","2026-11-28","2026-11-29")
+        assertEquals(cloud,QaProgressPolicy.mergeDays(today,emptySet(),cloud))
+        assertEquals(cloud+"2026-11-30",QaProgressPolicy.mergeDays(today,cloud,setOf("2026-11-28","2026-11-30")))
+    }
+    @Test fun mergeValidDatesOnlyAndAllowAdjacentTimeZone() {
+        val today=LocalDate.parse("2026-11-30")
+        assertEquals(setOf("2026-11-30","2026-12-01"),QaProgressPolicy.mergeDays(today,
+            listOf("bad","2025-01-01","2026-11-31","2026-11-30","2026-12-01","2026-12-02")))
+    }
     @Test fun reminderOnceOnlyAndOnlyWhenDue() {
         assertTrue(QaProgressPolicy.due(1080,1080,"today","yesterday",2))
         assertFalse(QaProgressPolicy.due(1079,1080,"today","yesterday",2))

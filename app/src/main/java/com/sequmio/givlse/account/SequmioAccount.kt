@@ -82,7 +82,10 @@ class SequmioAccount(context: Context) {
         }
     }
 
-    init { auth?.addAuthStateListener(authListener) }
+    init {
+        CloudUploadPrefs(appContext) // migrate legacy consent before a new login can change accounts
+        auth?.addAuthStateListener(authListener)
+    }
 
     suspend fun signIn(activity: Activity) {
         val firebaseAuth = auth ?: run {
@@ -123,6 +126,8 @@ class SequmioAccount(context: Context) {
                     ),
                     SetOptions.merge()
                 )?.await()
+                com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(user.uid,false)
+                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid)
                 refreshDailyDigest()
                 status = "Signed in with Google."
             } catch (error: Exception) {
@@ -171,12 +176,20 @@ class SequmioAccount(context: Context) {
         status = null
         try {
             CloudUploadPrefs(appContext).enabled = false
+            com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(uid,true)
+            com.sequmio.givlse.data.QaProgressSync.cancel(appContext,uid)
             com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(uid,false)
             while (true) {
                 val docs = database.collection("apps").whereEqualTo("ownerUid", uid)
                     .limit(100).get().await().documents
                 if (docs.isEmpty()) break
                 docs.forEach { listing ->
+                    while (true) {
+                        val comments = database.collection("appComments").whereEqualTo("appId", listing.id)
+                            .limit(100).get(com.google.firebase.firestore.Source.SERVER).await().documents
+                        if (comments.isEmpty()) break
+                        comments.forEach { it.reference.delete().await() }
+                    }
                     while (true) {
                         val versions = listing.reference.collection("scenarioVersions")
                             .limit(100).get().await().documents
@@ -215,9 +228,43 @@ class SequmioAccount(context: Context) {
                 if (docs.isEmpty()) break
                 docs.forEach { it.reference.delete().await() }
             }
-            database.collection("users").document(uid).delete().await()
+            // Remove user-generated content before removing the authenticated identity.
+            for ((collection, field) in listOf("appComments" to "authorUid", "contentReports" to "reporterUid")) {
+                while (true) {
+                    val docs = database.collection(collection).whereEqualTo(field, uid).limit(100)
+                        .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                    if (docs.isEmpty()) break
+                    docs.forEach { it.reference.delete().await() }
+                }
+            }
+            while (true) {
+                val docs = database.collection("discussionBlocks").document(uid).collection("users")
+                    .limit(100).get(com.google.firebase.firestore.Source.SERVER).await().documents
+                if (docs.isEmpty()) break
+                docs.forEach { it.reference.delete().await() }
+            }
+            // Support messages are private account data. Delete the thread before its Auth identity.
+            val supportThread = database.collection("supportThreads").document(uid)
+            while (true) {
+                val docs = supportThread.collection("messages").limit(100)
+                    .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                if (docs.isEmpty()) break
+                docs.forEach { it.reference.delete().await() }
+            }
+            supportThread.delete().await()
+            com.sequmio.givlse.SupportPush.unregister(appContext, this)
+            // Remove the parent first: rules prevent further progress writes without it.
+            val userDoc = database.collection("users").document(uid)
+            userDoc.delete().await()
+            while (true) {
+                val dates = userDoc.collection("qaProgress").limit(100)
+                    .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                if (dates.isEmpty()) break
+                dates.forEach { it.reference.delete().await() }
+            }
             current.delete().await()
             com.sequmio.givlse.data.PendingJoinStore(appContext, uid).clear()
+            CloudUploadPrefs(appContext).clear(uid)
             com.sequmio.givlse.data.QaProgressStore(appContext).clear(uid)
             com.sequmio.givlse.data.EvidenceStore(appContext).clear(uid)
             com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
@@ -235,14 +282,17 @@ class SequmioAccount(context: Context) {
     }
 
     suspend fun signOut() {
-        CloudUploadPrefs(appContext).enabled = false
-        auth?.currentUser?.uid?.let { com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false) }
+        com.sequmio.givlse.SupportPush.unregister(appContext, this)
+        // Keep the account-specific report consent; no uploads while signed out.
+        auth?.currentUser?.uid?.let {
+            com.sequmio.givlse.data.QaProgressSync.cancel(appContext,it)
+            com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false)
+        }
         auth?.signOut()
         profile = null
         com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
         dailyDigest = false
-        CloudUploadPrefs(appContext).enabled = false
-        status = "Signed out. Automatic report sharing was disabled."
+        status = "Signed out. QA report preference is retained for this account; screenshots are disabled."
         try {
             CredentialManager.create(appContext).clearCredentialState(
                 ClearCredentialStateRequest()

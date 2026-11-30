@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /** Read the real Firebase session without instantiating another auth listener. */
 internal object QaLocalAccount {
-    fun uid(context: Context): String? = runCatching {
+    fun app(context: Context): FirebaseApp? = runCatching {
         val appContext = context.applicationContext
         val app = synchronized(QaLocalAccount) {
             FirebaseApp.getApps(appContext).firstOrNull { it.name == "SequmioCloud" } ?:
@@ -24,7 +24,10 @@ internal object QaLocalAccount {
                         .setApiKey(com.sequmio.givlse.BuildConfig.FIREBASE_API_KEY).build(), "SequmioCloud")
                 } else null
         }
-        app?.let { FirebaseAuth.getInstance(it).currentUser?.uid }
+        app
+    }.getOrNull()
+    fun uid(context: Context): String? = runCatching {
+        app(context)?.let { FirebaseAuth.getInstance(it).currentUser?.uid }
     }.getOrNull()
 }
 
@@ -39,23 +42,67 @@ internal object QaProgressPolicy {
             }
         return ReportDetails.appOutcome(target) == AppPoolOutcome.PASSED
     }
+    /** Dates are device-local calendar dates, not durations or run counters. */
+    fun mergeDays(today: LocalDate, vararg sets: Collection<String>): Set<String> {
+        val first = today.minusDays(59)
+        val last = today.plusDays(1) // tolerate another device's adjacent time zone
+        return sets.flatMap { it }.mapNotNull { raw ->
+            runCatching { LocalDate.parse(raw) }.getOrNull()
+                ?.takeIf { !it.isBefore(first) && !it.isAfter(last) }
+                ?.toString()
+        }.toSet()
+    }
     fun due(nowMinute: Int, configuredMinute: Int, today: String, sent: String, pending: Int): Boolean =
         pending > 0 && nowMinute >= configuredMinute && sent != today
 }
 
-/** Device-local activity, account scoped; never represents Google Play enrollment. */
+/** Account-scoped local cache; private cloud sync is separate from shared QA reports. */
 internal class QaProgressStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("qa_progress_v2", Context.MODE_PRIVATE)
+    companion object {
+        private val lock = Any()
+        private val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        val revision: kotlinx.coroutines.flow.StateFlow<Long> = changes
+        private fun changed() { changes.value += 1 }
+    }
     fun days(uid: String, pkg: String): Set<String> =
         prefs.getStringSet("days:$uid:$pkg", emptySet()).orEmpty().toSet()
+    fun allDays(uid: String): Map<String, Set<String>> = synchronized(lock) {
+        val prefix = "days:$uid:"
+        prefs.all.keys.filter { it.startsWith(prefix) }.associate { key ->
+            key.removePrefix(prefix) to prefs.getStringSet(key, emptySet()).orEmpty().toSet()
+        }
+    }
+    fun merge(uid: String, pkg: String, values: Collection<String>, today: LocalDate = LocalDate.now()) = synchronized(lock) {
+        if (syncBlocked(uid)) return@synchronized
+        val old = days(uid,pkg)
+        val next = QaProgressPolicy.mergeDays(today, old, values)
+        if (next != old && prefs.edit().putStringSet("days:$uid:$pkg",next).commit()) changed()
+    }
+    fun syncStatus(uid: String): String = prefs.getString("sync_status:$uid", "Waiting for sync").orEmpty()
+    fun setSyncStatus(uid: String, status: String) = synchronized(lock) {
+        if (syncBlocked(uid)) return@synchronized
+        if (syncStatus(uid) != status) { prefs.edit().putString("sync_status:$uid",status).apply(); changed() }
+    }
+    fun lastSync(uid: String): Long = prefs.getLong("last_sync:$uid",0L)
+    fun markSyncSuccess(uid: String, at: Long) = synchronized(lock) {
+        if (!syncBlocked(uid)) { prefs.edit().putLong("last_sync:$uid",at).apply(); changed() }
+    }
+    fun lastRecovery(uid: String) = prefs.getString("recovered:$uid", "").orEmpty()
+    fun markRecovered(uid: String, day: String) = synchronized(lock) {
+        if (!syncBlocked(uid)) prefs.edit().putString("recovered:$uid",day).commit()
+    }
+    fun syncBlocked(uid: String) = prefs.getBoolean("sync_blocked:$uid",false)
+    fun blockSync(uid: String, value: Boolean) = synchronized(lock) {
+        prefs.edit().putBoolean("sync_blocked:$uid",value).commit()
+    }
     fun record(report: JSONObject) {
         val uid = report.optString("testerUid").takeIf { it.isNotBlank() } ?: return
         val targets = report.optJSONArray("targets") ?: return
         val end = report.optLong("endedAt").takeIf { it > 0 } ?: return
         val zone = ZoneId.systemDefault()
         val day = Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
-        val valid = (0 until 60).map { day.minusDays(it.toLong()).toString() }.toSet()
-        val editor = prefs.edit()
+        if (syncBlocked(uid)) return
         for (i in 0 until targets.length()) {
             val target = targets.optJSONObject(i) ?: continue
             if (target.optString("accountUid") != uid || !QaProgressPolicy.qualifies(target)) continue
@@ -70,9 +117,8 @@ internal class QaProgressStore(context: Context) {
                 }
             } else if (report.optString("reason") != "Process or Accessibility service interrupted") listOf(day.toString())
             else emptyList()
-            editor.putStringSet("days:$uid:$pkg", (days(uid,pkg) + executed).intersect(valid))
+            merge(uid,pkg,executed)
         }
-        editor.apply()
     }
     fun setJoined(uid: String, packages: List<String>, installed: Set<String>) {
         prefs.edit().putStringSet("joined:$uid", packages.filter { it in installed }.toSet()).apply()
@@ -85,9 +131,10 @@ internal class QaProgressStore(context: Context) {
     fun setEnabled(uid: String, value: Boolean) { prefs.edit().putBoolean("reminder:$uid",value).apply() }
     fun setMinute(uid: String, value: Int) { prefs.edit().putInt("minute:$uid",value.coerceIn(0,1439)).apply() }
     fun markSent(uid: String, day: String) { prefs.edit().putString("sent:$uid",day).apply() }
-    fun clear(uid: String) {
+    fun clear(uid: String) = synchronized(lock) {
         val editor = prefs.edit()
         prefs.all.keys.filter { it.endsWith(":$uid") || it.startsWith("days:$uid:") }.forEach { editor.remove(it) }
-        editor.apply()
+        editor.commit()
+        changed()
     }
 }

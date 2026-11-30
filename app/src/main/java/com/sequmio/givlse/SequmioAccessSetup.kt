@@ -1,40 +1,72 @@
 package com.sequmio.givlse
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Text
-import com.sequmio.givlse.data.ResultReturnStatus
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sequmio.givlse.data.ResultReturnStatus
 
-/**
- * Unified settings checklist.
- *
- * The first checkmark records explicit consent. The other two are READ-ONLY
- * reflections of the real Android accessibility state and live service.
- * Tapping an unchecked system permission opens the appropriate Android screen.
- */
+private val PermissionGreen = Color(0xFF28CF87)
+private val PermissionRed = Color(0xFFFF697F)
+
+@Composable
+private fun PermissionSwitch(checked: Boolean, onClick: (() -> Unit)?, label: String) {
+    Switch(checked = checked, onCheckedChange = onClick?.let { action -> { _: Boolean -> action() } },
+        modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = label },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = PermissionGreen,
+            uncheckedThumbColor = Color.White, uncheckedTrackColor = SeqColors.CardRaised,
+            uncheckedBorderColor = SeqColors.Border,
+            disabledCheckedThumbColor = Color.White, disabledCheckedTrackColor = PermissionGreen
+        ))
+}
+
+@Composable
+private fun PermissionAction(title: String, tint: Color, icon: ImageVector,
+    onClick: () -> Unit, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        onClick = onClick, enabled = enabled,
+        modifier = Modifier.fillMaxWidth(), shape = shape,
+        color = tint.copy(alpha = if (enabled) .12f else .05f),
+        contentColor = if (enabled) tint else SeqColors.Muted,
+        border = BorderStroke(1.dp, tint.copy(alpha = if (enabled) .8f else .2f))
+    ) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, Modifier.size(22.dp))
+            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun PermissionHeading(title: String, description: String? = null) {
+    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+    if (description != null) Text(description, color = SeqColors.Muted, fontSize = 13.sp)
+}
+
+/** Compact status cards. Switches display actual consent or Android/observed state. */
 @Composable
 internal fun SequmioAccessSetup(
     ready: Boolean,
@@ -47,41 +79,131 @@ internal fun SequmioAccessSetup(
     onConsent: () -> Unit,
     onAppInfo: () -> Unit,
     onAccessibility: () -> Unit,
-    onAccessibilityList: () -> Unit,
     onRetryConnection: () -> Unit,
     onNotifications: () -> Unit,
     onDisplaySettings: () -> Unit,
-    onPrivacy: () -> Unit,
-    onBack: () -> Unit,
-    onStart: () -> Unit
+    onBack: () -> Unit
 ) {
-    var consentChecked by remember { mutableStateOf(false) }
-    val manualPath = when (Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)) {
-        "samsung" -> "Accessibility → Installed apps → Sequmio Runner"
-        "xiaomi", "redmi", "poco" -> "Accessibility → Downloaded apps → Sequmio Runner"
-        else -> "Accessibility → Downloaded / Installed apps → Sequmio Runner"
+    BackHandler { onBack() }
+    var showConsent by remember { mutableStateOf(false) }
+    val manufacturer = Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)
+    val miui = manufacturer in setOf("xiaomi", "redmi", "poco")
+    val manualPath = when (manufacturer) {
+        "samsung" -> "Installed apps → Sequmio Runner"
+        "xiaomi", "redmi", "poco" -> "Downloaded apps → Sequmio Runner"
+        else -> "Downloaded / Installed apps → Sequmio Runner"
     }
-    val checkColors = CheckboxDefaults.colors(
-        checkedColor = SeqColors.PrimaryAction,
-        uncheckedColor = SeqColors.Muted,
-        checkmarkColor = Color.White,
-        disabledCheckedColor = SeqColors.Teal,
-        disabledUncheckedColor = SeqColors.Border
-    )
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SeqTopBar("Permissions", onBack)
-        Text(
-            "One place to review access. Sequmio reads permission status from Android " +
-                "when you return from Settings; it cannot turn on system accessibility itself.",
-            color = SeqColors.Muted, fontSize = 14.sp
-        )
+
         SeqCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("1. Your consent", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        PermissionHeading("1. Your consent",
+                            "Required before using Runner and automation features.")
+                        SeqTextButton(onClick = { showConsent = true }) { Text("Full consent text") }
+                    }
+                    PermissionSwitch(consent, if (consent) null else ({ showConsent = true }), "Your consent")
+                }
+            }
+        }
+
+        SeqCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PermissionHeading("2. Android Accessibility", "If Runner is not visible, open:")
+                Text(manualPath, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                PermissionAction(
+                    if (systemEnabled) "Sequmio Runner enabled" else "Enable Sequmio Runner",
+                    if (systemEnabled) PermissionGreen else PermissionRed,
+                    if (systemEnabled) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                    onClick = onAccessibility, enabled = consent
+                )
+                val active = ready && systemEnabled
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(SeqColors.CardRaised).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Runner status", modifier = Modifier.weight(1f),
+                        color = SeqColors.Muted, fontSize = 13.sp)
+                    Text(if (active) "Active" else "Not active", fontWeight = FontWeight.SemiBold,
+                        color = if (active) PermissionGreen else PermissionRed, fontSize = 14.sp)
+                }
+                if (!consent) Text("Provide consent first.", color = SeqColors.Muted, fontSize = 12.sp)
+                if (consent && systemEnabled && !active) {
+                    SeqTextButton(onClick = onRetryConnection) { Text("Retry connection") }
+                }
+                if (!systemEnabled && consent && Build.VERSION.SDK_INT >= 33) {
+                    Text("Manual APK only: if access is blocked, allow restricted settings in App info.",
+                        color = SeqColors.Muted, fontSize = 12.sp)
+                    SeqTextButton(onClick = onAppInfo) { Text("App info (manual APK only)") }
+                }
+            }
+        }
+
+        SeqCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PermissionHeading("3. Notifications", "Show Runner status and quick actions. Tap to manage.")
+                }
+                PermissionSwitch(notificationsGranted, onNotifications, "Notifications")
+            }
+        }
+
+        SeqCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PermissionHeading("4. Automatic return", "Optional. Reopen Sequmio after a run.")
+                    }
+                    PermissionSwitch(returnStatus == ResultReturnStatus.CONFIRMED, onAppInfo, "Automatic return")
+                }
+                Text(when (returnStatus) {
+                    ResultReturnStatus.CONFIRMED -> "Confirmed by a recent run"
+                    ResultReturnStatus.NOT_OBSERVED -> "Return not observed"
+                    ResultReturnStatus.UNKNOWN -> "Not verified yet"
+                }, color = when (returnStatus) {
+                    ResultReturnStatus.CONFIRMED -> PermissionGreen
+                    ResultReturnStatus.NOT_OBSERVED -> PermissionRed
+                    ResultReturnStatus.UNKNOWN -> SeqColors.Muted
+                }, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (miui && returnStatus != ResultReturnStatus.CONFIRMED) {
+                    Text("App info → Other permissions", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Display pop-up windows while running in the background",
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeqColors.Text)
+                }
+                Text("Switch opens App info. Status is verified after a run.",
+                    color = SeqColors.Muted, fontSize = 12.sp)
+                if (returnStatus != ResultReturnStatus.CONFIRMED) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show Runner recommendation", modifier = Modifier.weight(1f),
+                            color = SeqColors.Muted, fontSize = 12.sp)
+                        Switch(checked = !returnHintDismissed,
+                            onCheckedChange = { onReturnHintDismissed(!it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = SeqColors.PrimaryAction))
+                    }
+                }
+            }
+        }
+
+        SeqCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PermissionHeading("5. Screen timeout", "Prevent the screen from turning off during long tests.")
+                PermissionAction("Open Android screen timeout settings", SeqColors.Primary,
+                    Icons.Outlined.PhoneAndroid, onDisplaySettings)
+            }
+        }
+    }
+    if (showConsent) {
+        AlertDialog(onDismissRequest = { showConsent = false },
+            title = { Text("Accessibility consent") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     "Sequmio uses Accessibility to launch selected apps, detect active " +
                         "windows and perform user-approved automated UI tests. While " +
@@ -102,197 +224,21 @@ internal fun SequmioAccessSetup(
                         "You decide whether to publish the edited scenario to Firebase.",
                     color = SeqColors.Muted, fontSize = 14.sp
                 )
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !consent) {
-                        consentChecked = !consentChecked
-                    },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = consent || consentChecked,
-                        onCheckedChange = if (consent) null else ({ checked: Boolean -> consentChecked = checked }),
-                        enabled = !consent,
-                        colors = checkColors
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (consent) "Consent provided" else
-                            "I understand this access and agree to its use for testing.",
-                        color = SeqColors.Text, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
+
+                    if (!consent) Text("I understand this access and agree to its use for testing.",
+                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
-                if (!consent) {
-                    SeqPrimaryButton(
-                        "Agree & continue",
-                        onClick = onConsent,
-                        enabled = consentChecked,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            },
+            confirmButton = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!consent) {
+                        SeqDialogButton(secondary = true, onClick = { showConsent = false },
+                            modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        SeqDialogButton(onClick = { onConsent(); showConsent = false },
+                            modifier = Modifier.weight(1f)) { Text("Agree") }
+                    } else SeqDialogButton(onClick = { showConsent = false },
+                        modifier = Modifier.fillMaxWidth()) { Text("Close") }
                 }
-            }
-        }
-        SeqCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("2. Android Accessibility", fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp)
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = consent) { onAccessibility() },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = systemEnabled,
-                        onCheckedChange = if (consent) ({ _: Boolean -> onAccessibility() }) else null,
-                        enabled = consent,
-                        colors = checkColors
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (systemEnabled) "Sequmio Runner enabled"
-                            else "Enable Sequmio Runner",
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            if (systemEnabled) "Confirmed by Android. Tap to review the setting."
-                            else "Open the Runner service page and enable access in Android.",
-                            color = SeqColors.Muted, fontSize = 12.sp
-                        )
-                    }
-                    Text("›", color = SeqColors.Primary, fontSize = 28.sp)
-                }
-                if (consent) {
-                    SeqTextButton(onClick = onAccessibility) { Text("Open Runner service settings") }
-                    SeqTextButton(onClick = onAccessibilityList) { Text("Open Accessibility menu") }
-                    Text("If the direct link does not show Runner: " + manualPath + ". " +
-                        "Menu names may vary by Android version.",
-                        color = SeqColors.Muted, fontSize = 12.sp)
-                }
-                if (!systemEnabled && consent && Build.VERSION.SDK_INT >= 33) {
-                    Text(
-                        "If Android blocks a manually installed APK, you may need " +
-                            "Allow restricted settings in App Info. " +
-                            "This security setting cannot be changed automatically.",
-                        color = SeqColors.Muted, fontSize = 12.sp
-                    )
-                    SeqTextButton(onClick = onAppInfo) { Text("App Info (manual APK only)") }
-                }
-            }
-        }
-        SeqCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("3. Service connection", fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = ready,
-                        onCheckedChange = null,
-                        enabled = false,
-                        colors = checkColors
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (ready) "Runner connected — ready to start"
-                        else if (systemEnabled) "Android permission enabled; Runner not connected yet"
-                        else "Waiting for Android permission",
-                        color = if (ready) SeqColors.Success else SeqColors.Muted,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (systemEnabled && !ready) {
-                    SeqTextButton(onClick = onRetryConnection) { Text("Retry connection") }
-                    Text("This checkmark is automatic. Android must connect the service; " +
-                        "it cannot be selected manually. If connection remains unavailable, " +
-                        "check whether Android or your phone's background restrictions stopped Runner.",
-                        color = SeqColors.Muted, fontSize = 12.sp)
-                }
-            }
-        }
-        SeqCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("4. Test notifications", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = Build.VERSION.SDK_INT >= 33) {
-                        onNotifications()
-                    },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = notificationsGranted,
-                        onCheckedChange = if (Build.VERSION.SDK_INT >= 33)
-                            ({ _: Boolean -> onNotifications() }) else null,
-                        enabled = Build.VERSION.SDK_INT >= 33,
-                        colors = checkColors
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (notificationsGranted) "Notifications allowed"
-                            else "Allow notifications", fontWeight = FontWeight.Medium)
-                        Text("Optional, but needed to see the active test's Stop action " +
-                            "in the notification shade.", color = SeqColors.Muted, fontSize = 12.sp)
-                    }
-                }
-                if (!notificationsGranted) {
-                    SeqTextButton(onClick = onAppInfo) {
-                        Text("Manage in Android App Info")
-                    }
-                }
-            }
-        }
-        run {
-            val miui = Build.MANUFACTURER.lowercase(java.util.Locale.ROOT) in
-                setOf("xiaomi", "redmi", "poco")
-            SeqCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("5. Automatic return (optional)", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text(when (returnStatus) {
-                        ResultReturnStatus.CONFIRMED -> "Automatic return confirmed"
-                        ResultReturnStatus.NOT_OBSERVED -> "Automatic return not observed"
-                        ResultReturnStatus.UNKNOWN -> "Not verified yet"
-                    }, color = when (returnStatus) {
-                        ResultReturnStatus.CONFIRMED -> SeqColors.Success
-                        ResultReturnStatus.NOT_OBSERVED -> SeqColors.Error
-                        ResultReturnStatus.UNKNOWN -> SeqColors.Muted
-                    }, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text(when (returnStatus) {
-                        ResultReturnStatus.CONFIRMED -> "Sequmio observed a successful return after a recent run."
-                        ResultReturnStatus.NOT_OBSERVED -> "Open results from the notification or return manually if Android prevents automatic return."
-                        ResultReturnStatus.UNKNOWN -> "Run a test to verify automatic return."
-                    }, color = SeqColors.Muted, fontSize = 13.sp)
-                    Text("This is an observed result, not a reading of the system permission.",
-                        color = SeqColors.Muted, fontSize = 12.sp)
-                    Text(if (miui) "If available on your phone: App Info → Other permissions → " +
-                        "Display pop-up windows while running in the background. Allow it only if you want automatic return."
-                        else "Your phone may restrict launching an app from the background. Review its app-specific settings if desired.",
-                        color = SeqColors.Muted, fontSize = 12.sp)
-                    SeqTextButton(onClick = onAppInfo) { Text("Open App Info") }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = !returnHintDismissed,
-                            onCheckedChange = { onReturnHintDismissed(!it) }, colors = checkColors)
-                        Text("Show recommendation on Runner", fontSize = 13.sp)
-                    }
-                    Text("Optional. Sequmio will reassess after the next run, even if the recommendation is hidden.",
-                        color = SeqColors.Muted, fontSize = 12.sp)
-                }
-            }
-        }
-        Text("While Sequmio is visible, it keeps its own screen awake. " +
-            "Android does not allow it to keep other apps' screens awake; " +
-            "configure device screen timeout or Stay awake while charging for long tests.",
-            color = SeqColors.Muted, fontSize = 12.sp)
-        SeqTextButton(onClick = onDisplaySettings) {
-            Text("Open Android screen timeout settings")
-        }
-        if (consent && ready) {
-            SeqPrimaryButton("Start test", onStart, Modifier.fillMaxWidth())
-        } else if (consent) {
-            Text(
-                if (systemEnabled) "Permission is already granted. Wait for Android to connect the Runner. If it remains disconnected, reopen the service settings."
-                else "Return from Android Settings to refresh the checkmarks.",
-                color = SeqColors.Muted, fontSize = 13.sp
-            )
-        }
-        SeqTextButton(onClick = onPrivacy) { Text("Privacy Policy") }
-        SeqTextButton(onClick = onBack) { Text("Back to Sequmio") }
+            })
     }
 }
