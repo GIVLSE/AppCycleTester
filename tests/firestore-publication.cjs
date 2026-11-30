@@ -159,6 +159,49 @@ async function main() {
       await assertFails(progress(other).set({days:["2026-11-30"]}));
       await assertSucceeds(progress(other).delete());
     });
+    // Match the actual Android discussion query and write payload.
+    const photo = "https://lh3.googleusercontent.com/a/test";
+    await assertSucceeds(other.doc("users/other").set({displayName:"Tester",photoUrl:photo},{merge:true}));
+    await assertSucceeds(dev.doc("users/developer").set({displayName:"Developer",photoUrl:""},{merge:true}));
+    const comment = (authorUid, authorName, changes={}) => ({
+      appId:pkg, authorUid, authorName, photoUrl:authorUid==="other"?photo:"",
+      body:"Testing feedback", replyTo:"", termsVersion:1,
+      createdAt:firebase.firestore.FieldValue.serverTimestamp(), ...changes
+    });
+    const discussion = db => db.collection("appComments").where("appId","==",pkg)
+      .orderBy("createdAt","desc").limit(100);
+    await check("DISC-01 joined tester can read empty discussion", async () =>
+      assert.equal((await assertSucceeds(discussion(other).get())).size,0));
+    await check("DISC-02 joined tester can post after agreement", () =>
+      assertSucceeds(other.doc("appComments/first").set(comment("other","Tester"))));
+    await check("DISC-03 tester sees posted comment", async () =>
+      assert.equal((await assertSucceeds(discussion(other).get())).size,1));
+    await check("DISC-04 developer can read and reply", async () => {
+      assert.equal((await assertSucceeds(discussion(dev).get())).size,1);
+      await assertSucceeds(dev.doc("appComments/reply").set(comment("developer","Developer",{replyTo:"first"})));
+    });
+    await check("DISC-05 outsider and guest cannot list or post", async () => {
+      await assertFails(discussion(stranger).get());
+      await assertFails(discussion(guest).get());
+      await assertFails(stranger.doc("appComments/outsider").set(comment("stranger","Tester")));
+    });
+    await check("DISC-06 joined tester cannot spoof identity or skip terms", async () => {
+      await assertFails(other.doc("appComments/spoof").set(comment("developer","Developer")));
+      await assertFails(other.doc("appComments/terms").set(comment("other","Tester",{termsVersion:0})));
+    });
+    await check("DISC-07 block list works for owner only", async () => {
+      const path = "discussionBlocks/other/users/developer";
+      await assertSucceeds(other.doc(path).set({createdAt:firebase.firestore.FieldValue.serverTimestamp()}));
+      assert.equal((await assertSucceeds(other.collection("discussionBlocks/other/users").get())).size,1);
+      await assertFails(dev.doc(path).get());
+      await assertSucceeds(other.doc(path).delete());
+    });
+    await check("DISC-08 author cleanup and owner moderation", async () => {
+      assert.equal((await assertSucceeds(other.collection("appComments").where("authorUid","==","other").get())).size,1);
+      await assertFails(stranger.doc("appComments/first").delete());
+      await assertSucceeds(dev.doc("appComments/first").delete());
+      await assertSucceeds(dev.doc("appComments/reply").delete());
+    });
     console.log("RESULT: " + count + "/" + count + " PASSED");
   } finally { await env.cleanup(); }
 }

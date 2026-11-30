@@ -23,6 +23,8 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.sequmio.givlse.account.SequmioAccount
 import com.sequmio.givlse.data.PublishedApp
 import kotlinx.coroutines.CancellationException
@@ -70,6 +72,18 @@ internal fun openDiscussionPlayStore(context: Context, pkg: String) {
     }
 }
 
+internal fun discussionError(error: Throwable, action: String): String {
+    val code = (error as? FirebaseFirestoreException)?.code
+    return when (code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED -> "$action: access denied. Check community access and deployed Firestore rules."
+        FirebaseFirestoreException.Code.FAILED_PRECONDITION -> "$action: Firestore configuration or index is not ready."
+        FirebaseFirestoreException.Code.UNAUTHENTICATED -> "$action: sign in again."
+        FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "$action: connection unavailable. Please retry."
+        else -> "$action: please retry."
+    }
+}
+
 private data class DiscussionComment(val id: String, val author: String, val name: String,
     val avatar: String?, val body: String, val replyTo: String)
 
@@ -86,6 +100,7 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
     var entries by remember(app.packageName, uid) { mutableStateOf<List<DiscussionComment>>(emptyList()) }
     var blocked by remember(uid) { mutableStateOf<Set<String>>(emptySet()) }
     var error by remember(app.packageName, uid) { mutableStateOf("") }
+    var actionError by remember(app.packageName, uid) { mutableStateOf("") }
     var loading by remember(app.packageName, uid) { mutableStateOf(true) }
     var refresh by remember(app.packageName, uid) { mutableIntStateOf(0) }
     var draft by remember(app.packageName, uid) { mutableStateOf("") }
@@ -110,18 +125,45 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                         d.getString("photoUrl"), d.getString("body").orEmpty(), d.getString("replyTo").orEmpty())
                 }
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = "Discussion unavailable. Please retry."; entries = emptyList() }
+        catch (e: Exception) {
+            android.util.Log.w("SequmioDiscussion", "Discussion read failed", e)
+            error = discussionError(e, "Discussion unavailable")
+            entries = emptyList()
+        }
         finally { loading = false }
     }
     fun perform(action: suspend () -> Unit) {
         if (busy) return
+        busy = true
+        actionError = ""
         scope.launch {
-            busy = true
-            error = ""
             try { action(); refresh++ }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = "Action could not be completed. Please retry." }
+            catch (e: Exception) {
+                android.util.Log.w("SequmioDiscussion", "Discussion action failed", e)
+                actionError = discussionError(e, "Action failed")
+            }
             finally { busy = false }
+        }
+    }
+    fun postComment() {
+        if (busy || draft.isBlank()) return
+        val body = draft.trim()
+        val parent = reply?.id.orEmpty()
+        val authorName = profile.name.takeIf { it.isNotBlank() && it.length <= 120 } ?: "Tester"
+        val photo = googleAvatarUrl(profile.photoUrl).orEmpty()
+        perform {
+            // Existing sessions may have an absent or stale private profile.
+            // Repair only the fields used by the comment identity rules.
+            db.collection("users").document(uid).set(
+                mapOf("displayName" to profile.name, "photoUrl" to profile.photoUrl.orEmpty()),
+                SetOptions.merge()
+            ).await()
+            comments.add(mapOf("appId" to app.packageName, "authorUid" to uid,
+                "authorName" to authorName, "photoUrl" to photo,
+                "body" to body, "replyTo" to parent,
+                "createdAt" to FieldValue.serverTimestamp(), "termsVersion" to 1)).await()
+            draft = ""; reply = null
         }
     }
     SeqCard(Modifier.fillMaxWidth()) {
@@ -135,6 +177,7 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                 color = SeqColors.Muted, fontSize = 12.sp)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
+            if (actionError.isNotBlank()) Text(actionError, color = SeqColors.Error, fontSize = 12.sp)
             val visible = entries.filter { it.author !in blocked }
             if (!loading && visible.isEmpty() && error.isBlank()) Text("No comments yet.", color = SeqColors.Muted)
             visible.forEach { c ->
@@ -180,24 +223,28 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
             OutlinedTextField(value = draft, onValueChange = { if (it.length <= 1000) draft = it },
                 label = { Text("Write a comment") }, modifier = Modifier.fillMaxWidth(), maxLines = 4,
                 supportingText = { Text(draft.length.toString() + "/1000") }, enabled = !busy)
-            SeqPrimaryButton("Post comment", enabled = !busy && draft.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+            SeqPrimaryButton(if (busy) "Please wait..." else "Post comment",
+                enabled = !busy && draft.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     if (!prefs.getBoolean(uid, false)) terms = true
-                    else perform {
-                        comments.add(mapOf("appId" to app.packageName, "authorUid" to uid,
-                            "authorName" to profile.name.ifBlank { "Tester" }.take(120),
-                            "photoUrl" to (googleAvatarUrl(profile.photoUrl) ?: ""),
-                            "body" to draft.trim(), "replyTo" to (reply?.id ?: ""),
-                            "createdAt" to FieldValue.serverTimestamp(), "termsVersion" to 1)).await()
-                        draft = ""; reply = null
-                    }
+                    else postComment()
                 })
         }
     }
     if (terms) AlertDialog(onDismissRequest = { terms = false }, title = { Text("Community rules") },
         text = { Text("By posting you agree to respectful, test-related discussion. Harassment, hate, threats, spam, sexual content and personal information are prohibited. Your Google name and profile photo may appear to participants. Report violations; developers can remove comments and Sequmio can moderate accounts.") },
-        confirmButton = { TextButton(onClick = { prefs.edit().putBoolean(uid, true).apply(); terms = false }) { Text("Agree") } },
-        dismissButton = { TextButton(onClick = { terms = false }) { Text("Cancel") } })
+        confirmButton = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                SeqGlassButton("Cancel", SeqColors.Muted, onClick = { terms = false },
+                    modifier = Modifier.weight(1f))
+                SeqPrimaryButton("Agree", onClick = {
+                    prefs.edit().putBoolean(uid, true).apply()
+                    terms = false
+                    postComment()
+                }, modifier = Modifier.weight(1f), enabled = !busy)
+            }
+        })
     report?.let { (c, kind) ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text("Report " + kind) },
             text = { OutlinedTextField(value = reason, onValueChange = { if (it.length <= 500) reason = it },
