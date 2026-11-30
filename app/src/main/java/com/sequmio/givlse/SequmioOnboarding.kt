@@ -50,7 +50,7 @@ private val setupLabels = listOf("Sign in with Google","Enable Accessibility Ser
     "Add your app details","Create your first test case","Publish to App List")
 
 @Composable
-private fun IntroHero(icon: ImageVector, color: Color = IntroPurple, google: Boolean = false) {
+private fun IntroHero(icon: ImageVector, color: Color = IntroPurple, google: Boolean = false, logo: Boolean = false) {
     Box(Modifier.fillMaxWidth().height(142.dp),contentAlignment=Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha=.26f),Color.Transparent),
@@ -65,6 +65,7 @@ private fun IntroHero(icon: ImageVector, color: Color = IntroPurple, google: Boo
             .border(1.dp,Color.White.copy(alpha=.35f),RoundedCornerShape(25.dp)),
             contentAlignment=Alignment.Center) {
             if(google) Image(painterResource(R.drawable.google_sign_in_mark),null,Modifier.size(54.dp))
+            else if(logo) Image(painterResource(R.drawable.ic_launcher),null,Modifier.size(90.dp))
             else Icon(icon,null,tint=Color.White,modifier=Modifier.size(57.dp))
         }
     }
@@ -141,7 +142,7 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
             when(step) {
                 0 -> {
-                    IntroHero(Icons.Outlined.FactCheck)
+                    IntroHero(Icons.Outlined.FactCheck,logo=true)
                     Text("Sequmio",fontSize=30.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     IntroHeading("Welcome to Sequmio","Automate Android app testing, publish your app, and get real QA results from the community.")
                     IntroRow(Icons.Outlined.PlayArrow,"Run automated tests","Build one test plan for multiple apps.")
@@ -231,8 +232,8 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
             2 -> {
                 SeqPrimaryButton(if(ready) "Continue" else "Review & Enable Accessibility",
                     {if(ready) onStep(3) else onPermissions()},Modifier.fillMaxWidth())
-                TextButton(onClick={onStep(3)},modifier=Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(if(ready) "Continue" else "Set up later",color=IntroMuted)
+                if(!ready) TextButton(onClick={onStep(3)},modifier=Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Set up later",color=IntroMuted)
                 }
             }
             3 -> SeqPrimaryButton("Continue",{onChoice("publish");onStep(4)},Modifier.fillMaxWidth())
@@ -245,7 +246,7 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
 internal fun SequmioGettingStarted(state: GettingStartedState,onSelect: (Int)->Unit,onDismiss: ()->Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val count=state.checks.count { it }
-    SeqCard(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp)) {
+    SeqCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal=12.dp,vertical=7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Outlined.FactCheck,null,tint=SeqColors.Primary,modifier=Modifier.size(24.dp))

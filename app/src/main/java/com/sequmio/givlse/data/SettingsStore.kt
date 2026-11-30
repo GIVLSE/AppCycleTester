@@ -12,6 +12,10 @@ import org.json.JSONObject
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("app_cycle_tester", Context.MODE_PRIVATE)
 
+    fun onboardingStarted() = prefs.getBoolean("onboarding_v1_started", false)
+    fun startOnboarding() { prefs.edit().putBoolean("onboarding_v1_started",true).apply() }
+    fun onboardingStep() = prefs.getInt("onboarding_v1_step",0).coerceIn(0,5)
+    fun saveOnboardingStep(step: Int) { prefs.edit().putInt("onboarding_v1_step",step.coerceIn(0,5)).apply() }
     fun onboardingFinished() = prefs.getBoolean("onboarding_v1_finished", false)
     fun finishOnboarding() { prefs.edit().putBoolean("onboarding_v1_finished",true).apply() }
     fun gettingStartedHidden() = prefs.getBoolean("getting_started_hidden", false)

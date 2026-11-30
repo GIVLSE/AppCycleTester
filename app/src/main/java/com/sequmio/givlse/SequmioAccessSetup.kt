@@ -56,6 +56,7 @@ internal fun SequmioAccessSetup(
     onStart: () -> Unit,
     onboarding: Boolean = false
 ) {
+    androidx.activity.compose.BackHandler(enabled = onboarding) { onBack() }
     var consentChecked by remember { mutableStateOf(false) }
     val manualPath = when (Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)) {
         "samsung" -> "Accessibility → Installed apps → Sequmio Runner"

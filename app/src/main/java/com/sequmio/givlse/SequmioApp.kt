@@ -97,20 +97,20 @@ internal fun SequmioApp(
     val runner by RunnerRuntime.state.collectAsState()
     var plan by remember { mutableStateOf(store.loadPlan()) }
     var consent by remember { mutableStateOf(store.accessConsentGiven()) }
-    var page by rememberSaveable { mutableStateOf(Page.RUNNER) }
+    var page by remember { mutableStateOf(Page.RUNNER) }
     var settingsReturnPage by remember { mutableStateOf(Page.RUNNER) }
-    var setupReturnPage by rememberSaveable { mutableStateOf(Page.RUNNER) }
+    var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
-    var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
+    var onboardingStep by rememberSaveable { mutableIntStateOf(store.onboardingStep()) }
     var onboardingChoice by rememberSaveable { mutableStateOf("runner") }
     var onboardingReturn by rememberSaveable { mutableStateOf(Page.RUNNER) }
     var checklistHidden by remember { mutableStateOf(store.gettingStartedHidden()) }
     LaunchedEffect(Unit) {
         if (!store.onboardingFinished() && page == Page.RUNNER && resultOpenVersion == 0 &&
             runner.phase !in listOf(RunPhase.RUNNING,RunPhase.PAUSED,RunPhase.FINISHED)) {
-            if (consent || plan.targets.isNotEmpty() || ownerUid != null) store.finishOnboarding()
-            else page = Page.ONBOARDING
+            if (!store.onboardingStarted() && (consent || plan.targets.isNotEmpty() || ownerUid != null)) store.finishOnboarding()
+            else { store.startOnboarding(); page = Page.ONBOARDING }
         }
     }
     var joinedPublished by remember(ownerUid) { mutableStateOf<List<PublishedApp>?>(null) }
@@ -369,10 +369,10 @@ internal fun SequmioApp(
     val gettingStarted = GettingStartedState(
         signedIn = ownerUid != null,
         accessibility = consent && connected,
-        details = ownAppDraft.validateDetails().isEmpty(),
-        testCase = ownAppDraft.scenarioJson.isNotBlank() && runCatching {
+        details = publishedOwned.isNotEmpty() || ownAppDraft.validateDetails().isEmpty(),
+        testCase = publishedOwned.isNotEmpty() || (ownAppDraft.scenarioJson.isNotBlank() && runCatching {
             ScenarioCodec.parseAll(ownAppDraft.scenarioJson,ownAppDraft.packageName)
-        }.isSuccess,
+        }.isSuccess),
         published = publishedOwned.isNotEmpty()
     )
     val mainTabs = listOf(Page.RUNNER, Page.APP_LIST, Page.MY_APP, Page.HISTORY)
@@ -391,18 +391,6 @@ internal fun SequmioApp(
                     tint = SeqColors.Primary
                 )
             }
-        }
-        if (page == Page.RUNNER && !active && !recorder.recording && !checklistHidden &&
-            !gettingStarted.complete && completion == null) {
-            SequmioGettingStarted(gettingStarted,
-                onSelect = { index ->
-                    when(index) {
-                        0 -> openSettings()
-                        1 -> openPermissions(Page.RUNNER)
-                        else -> page = Page.MY_APP
-                    }
-                },
-                onDismiss = { store.hideGettingStarted(true); checklistHidden = true })
         }
         if (page == Page.RUNNER && returnStatus == ResultReturnStatus.NOT_OBSERVED &&
             !returnHintDismissed && !active) {
@@ -428,7 +416,7 @@ internal fun SequmioApp(
                     step = onboardingStep, choice = onboardingChoice,
                     account = account, consent = consent, accessibilityReady = connected,
                     systemEnabled = systemAccessibilityEnabled, notificationsGranted = notificationsGranted,
-                    onStep = { onboardingStep = it },
+                    onStep = { onboardingStep = it; if(!store.onboardingFinished()) store.saveOnboardingStep(it) },
                     onChoice = { onboardingChoice = it },
                     onPermissions = { openPermissions(Page.ONBOARDING) },
                     onNotifications = requestNotificationPermission,
@@ -454,7 +442,16 @@ internal fun SequmioApp(
                     onRetryConnection = refreshRunnerConnection,
                     onPause = { CycleAccessibilityService.instance?.pause() },
                     onResume = { CycleAccessibilityService.instance?.resume() },
-                    onStop = { CycleAccessibilityService.instance?.stop() }
+                    onStop = { CycleAccessibilityService.instance?.stop() },
+                    gettingStarted = if (!active && !recorder.recording && !checklistHidden && !gettingStarted.complete && completion == null) gettingStarted else null,
+                    onGettingStartedSelect = { index ->
+                        when(index) {
+                            0 -> openSettings()
+                            1 -> openPermissions(Page.RUNNER)
+                            else -> page = Page.MY_APP
+                        }
+                    },
+                    onGettingStartedDismiss = { store.hideGettingStarted(true); checklistHidden = true }
                     )
                 }
                 Page.PLAN -> SequmioPlan(
@@ -756,7 +753,10 @@ private fun SequmioHome(
     plan: TestPlan, runner: RunSnapshot, connected: Boolean, systemEnabled: Boolean, message: String,
     onStart: () -> Unit, onEdit: () -> Unit, onSetup: () -> Unit,
     onRetryConnection: () -> Unit,
-    onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit
+    onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit,
+    gettingStarted: GettingStartedState? = null,
+    onGettingStartedSelect: (Int) -> Unit = {},
+    onGettingStartedDismiss: () -> Unit = {}
 ) {
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     var appsCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -783,6 +783,9 @@ private fun SequmioHome(
     ) {
         item {
             SeqRunnerHero()
+        }
+        if (gettingStarted != null) item {
+            SequmioGettingStarted(gettingStarted,onGettingStartedSelect,onGettingStartedDismiss)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
