@@ -163,7 +163,7 @@ internal fun SequmioAccessSetup(
                     PermissionSwitch(returnStatus == ResultReturnStatus.CONFIRMED, onAppInfo, "Automatic return")
                 }
                 Text(when (returnStatus) {
-                    ResultReturnStatus.CONFIRMED -> "Confirmed by a recent run"
+                    ResultReturnStatus.CONFIRMED -> "Confirmed by last run"
                     ResultReturnStatus.NOT_OBSERVED -> "Return not observed"
                     ResultReturnStatus.UNKNOWN -> "Not verified yet"
                 }, color = when (returnStatus) {
@@ -171,12 +171,12 @@ internal fun SequmioAccessSetup(
                     ResultReturnStatus.NOT_OBSERVED -> PermissionRed
                     ResultReturnStatus.UNKNOWN -> SeqColors.Muted
                 }, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                if (miui && returnStatus != ResultReturnStatus.CONFIRMED) {
+                if (miui) {
                     Text("App info → Other permissions", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Display pop-up windows while running in the background",
+                    Text("Open new windows while running in the background",
                         fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeqColors.Text)
                 }
-                Text("Switch opens App info. Status is verified after a run.",
+                Text("Switch opens App info. Status reflects the last test run.",
                     color = SeqColors.Muted, fontSize = 12.sp)
                 if (returnStatus != ResultReturnStatus.CONFIRMED) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
