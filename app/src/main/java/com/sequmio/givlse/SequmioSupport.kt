@@ -33,6 +33,8 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
     val profile = account.profile
     val uid = profile?.uid
     val db = account.cloudStore()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pushReady by remember(uid) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var admin by remember(uid) { mutableStateOf<Boolean?>(null) }
     var selected by remember(uid) { mutableStateOf<SupportThread?>(null) }
@@ -41,6 +43,10 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
     var retry by remember(uid) { mutableIntStateOf(0) }
     LaunchedEffect(uid, retry) {
         admin = if (uid != null && db != null) SupportPush.isAdmin(account) else false
+        if (admin == true && uid != null) {
+            SupportPush.registerIfAdmin(context, account)
+            pushReady = SupportPush.registered(context, uid)
+        }
     }
     val threadUid = if (admin == true) selected?.uid else uid
     BackHandler {
@@ -69,6 +75,9 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
                 IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
                 IconButton(onClick = onNotificationSettings) { Icon(Icons.Outlined.Notifications, "Notification settings") }
             }
+            Text(if (!pushReady) "Push registration pending. Tap Refresh to retry."
+                else if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "Allow notifications in Android settings."
+                else "Push notifications configured", color = SeqColors.Muted, fontSize = 12.sp)
             DisposableEffect(uid, retry) {
                 val registration = db.collection("supportThreads").orderBy("updatedAt", Query.Direction.DESCENDING)
                     .limit(100).addSnapshotListener { snap, err ->

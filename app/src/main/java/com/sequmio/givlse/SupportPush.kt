@@ -81,7 +81,7 @@ internal object SupportPush {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = true
             val token = messaging.token.await()
-            if (account.profile?.uid != uid || authUid(context) != uid) return
+            if (account.profile?.uid != uid || authUid(context) != uid || account.busy) return
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val id = tokenId(token)
             val devices = db.collection("supportConfig").document("admin").collection("devices")
@@ -89,6 +89,10 @@ internal object SupportPush {
             if (previous != null && previous != id) devices.document(previous).delete().await()
             devices.document(id).set(mapOf("uid" to uid, "token" to token,
                 "updatedAt" to FieldValue.serverTimestamp())).await()
+            if (account.profile?.uid != uid || authUid(context) != uid || account.busy) {
+                runCatching { devices.document(id).delete().await() }
+                return
+            }
             prefs.edit().putString("uid", uid).putString("tokenId", id).apply()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { android.util.Log.w("SequmioSupport", "Push registration unavailable") }
@@ -96,18 +100,22 @@ internal object SupportPush {
     suspend fun unregister(context: Context, account: SequmioAccount) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val id = prefs.getString("tokenId", null)
+        // Disable local delivery immediately, even when backend cleanup is offline.
+        prefs.edit().clear().commit()
         if (id != null) {
             try {
                 account.cloudStore()?.collection("supportConfig")?.document("admin")?.collection("devices")
-                    ?.document(id)?.delete()?.await()
+                    ?.document(id)?.let { kotlinx.coroutines.withTimeoutOrNull(3000L) { it.delete().await() } }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { }
         }
-        prefs.edit().clear().apply()
         // Data-only messages are also checked against the live authenticated UID on receipt.
         runCatching { FirebaseMessaging.getInstance().isAutoInitEnabled = false }
         NotificationManagerCompat.from(context).cancel(8153)
     }
+    fun registered(context: Context, uid: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("uid", null) == uid
+
     fun show(context: Context, recipient: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (recipient.isBlank() || prefs.getString("uid", null) != recipient || authUid(context) != recipient) return

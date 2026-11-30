@@ -249,11 +249,11 @@ service cloud.firestore {
     // Private support conversations: verified Google administrator + per-user ownership.
     function supportAdmin() {
       return signedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com'
         && exists(/databases/$(database)/documents/supportConfig/admin)
         && get(/databases/$(database)/documents/supportConfig/admin).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/supportConfig/admin).data.email == request.auth.token.email;
+        && get(/databases/$(database)/documents/supportConfig/admin).data.email == request.auth.token.get('email', '');
     }
     function supportMember(uid) {
       return owner(uid) || supportAdmin();
