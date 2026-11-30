@@ -323,6 +323,7 @@ internal fun SequmioSettings(
                         }
                     }
                 }
+                Text("Signed-in accounts privately sync joined-app testing dates across devices. QA report sharing is separate and optional.",color=SeqColors.Muted,fontSize=12.sp)
                 if (profile != null) {
                     SeqGlassButton("Delete my Sequmio account", SeqColors.Error,
                         onClick = { confirmDeletion = true }, enabled = !account.busy,

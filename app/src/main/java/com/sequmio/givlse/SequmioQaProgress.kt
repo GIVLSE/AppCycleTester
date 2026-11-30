@@ -39,10 +39,16 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SeqTopBar("My QA Progress",onBack)
-            Text("Local testing activity for the last 14 calendar days. PASS and confirmed FAIL count as testing. This is not Google Play enrollment verification.", color=SeqColors.Muted,fontSize=12.sp)
+            Text("Account-synced testing activity for the last 14 calendar days. PASS and confirmed FAIL count as testing. This is not Google Play enrollment verification.", color=SeqColors.Muted,fontSize=12.sp)
         }
         if (uid == null) item { Text("Sign in to view joined-app progress.",color=SeqColors.Muted) }
         else {
+            item {
+                val status = remember(uid,revision) { store.syncStatus(uid) }
+                Text(status,color=SeqColors.Muted,fontSize=12.sp)
+                SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid) }) { Text("Sync progress") }
+                Text("Only your app IDs and testing dates are synced privately. Shared QA reports are optional and separate.",color=SeqColors.Muted,fontSize=11.sp)
+            }
             item {
                 SeqCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {

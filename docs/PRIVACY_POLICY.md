@@ -1,6 +1,6 @@
 # Sequmio Privacy Policy
 
-**Effective date:** November 29, 2026
+**Effective date:** November 30, 2026
 
 **App:** Sequmio (\`com.sequmio.givlse\`)
 
@@ -64,10 +64,14 @@ Do not put credentials or personal information in published test scenarios. Asse
 
 ## QA progress, reminders and automatic Screenshot Evidence (v1.3.6)
 
-The device-local tracker records daily testing dates and optional approximate local-time reminders. It does not verify Google Play participation or automatically start tests.
+The tracker records daily testing dates and optional approximate local-time reminders. It does not verify Google Play participation or automatically start tests.
 
 Automatic Screenshot Evidence is OFF by default and requires new, separate opt-in plus QA report sharing. On Android 14+ only the selected community/owned app window may be captured at a confirmed required assertion FAIL during a user-started test. Protected windows and detected editable/password fields are skipped; sensitive pixels may still appear. Use non-sensitive test data. Images are automatically sent to Firebase for the report owner without per-image confirmation. Up to 20 pending JPEGs/account, 200 KB each, may be stored temporarily in private no-backup app storage for retries; removed after acknowledged delivery, consent revocation or 24h expiry subject to Android scheduling. No History/gallery image archive. Legacy local-only captures are removed on upgrade without upload. The submitted image is associated with the report/app IDs, failed step, timestamp and reporter/owner IDs; only those participants may access or delete it subject to rules. The owner can delete evidence in Dashboard. Sign-out or disabling QA Reports clears pending evidence and revokes future automatic capture. Already shared copies remain until deletion or administrative cleanup. Account deletion includes uploaded and received evidence.
 
 ## Floating Test Indicator (v1.3.8)
 
 An optional movable indicator shows test mode, step progress, countdown or pause status over the active selected application during a user-started run. It uses the existing Accessibility Service overlay and is enabled by default; it can be disabled in Settings. The enabled preference and last position are stored locally and are not uploaded. Dragging adjusts position only, without recording touch history. The indicator is hidden during injected gestures, failure screenshot capture and after run completion. No separate display-over-other-apps permission is required.
+
+## Account-synced QA Progress (v1.3.9)
+
+For signed-in accounts, the app privately synchronizes tested app package identifiers and calendar dates in Firebase. It merges dates from devices, restores them after reinstall/sign-in, and may reconstruct recent dates from the account's previously shared PASS/FAIL reports. The private progress documents are readable only by the account owner; no screenshots, test content, or device information are stored in these documents. QA report and screenshot sharing remain separate and optional. Reminder settings remain local. Progress is retained until account deletion or administrative cleanup, with recent-date pruning on app progress updates. Account deletion removes these private documents. Progress is not Google Play enrollment verification.

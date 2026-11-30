@@ -40,6 +40,20 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['displayName','email','photoUrl','lastLogin','dailyDigest']);
       allow delete: if owner(userId);
     }
+    // Private account progress: one bounded date set per tested application.
+    // No developer access, no screenshots or test contents. A missing profile
+    // blocks writes during account deletion; owner cleanup remains possible.
+    match /users/{userId}/qaProgress/{appId} {
+      allow read, delete: if owner(userId);
+      allow create, update: if owner(userId)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && appId.matches('[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+')
+        && appId.size() <= 255
+        && request.resource.data.keys().hasOnly(['days'])
+        && request.resource.data.keys().hasAll(['days'])
+        && request.resource.data.days is list
+        && request.resource.data.days.size() <= 61;
+    }
     match /apps/{appId} {
       // A first publish reads the target document in a transaction before creating it.
       // Permit authenticated reads of a missing document only; existing drafts stay private.

@@ -215,6 +215,13 @@ internal fun SequmioApp(
     }
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     val reportRevision by RunReportStore.revision.collectAsState()
+    val progressRevision by com.sequmio.givlse.data.QaProgressStore.revision.collectAsState()
+    LaunchedEffect(ownerUid, permissionRefreshToken) {
+        ownerUid?.let { com.sequmio.givlse.data.QaProgressSync.enqueue(context,it) }
+    }
+    LaunchedEffect(ownerUid, page) {
+        if (page == Page.QA_PROGRESS) ownerUid?.let { com.sequmio.givlse.data.QaProgressSync.enqueue(context,it) }
+    }
     LaunchedEffect(ownerUid, joinedPublished, apps) {
         val uid = ownerUid
         if (uid != null && account.profile?.uid == uid && joinedPublished != null) {
@@ -620,7 +627,7 @@ internal fun SequmioApp(
                     onBack = { page = Page.MY_APP }
                 )
                 Page.QA_PROGRESS -> SequmioQaProgress(account, joinedPublished, apps,
-                    reportRevision, notificationsGranted, requestNotificationPermission,
+                    progressRevision, notificationsGranted, requestNotificationPermission,
                     onBack = { page = Page.APP_LIST })
                 Page.HISTORY -> SequmioHistory(runReports)
                 Page.SETTINGS -> SequmioSettings(

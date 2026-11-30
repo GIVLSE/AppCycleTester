@@ -332,7 +332,11 @@ class RunReportStore(private val context: Context) {
             Log.e("SequmioReports", "History archive commit failed")
             return false
         }
-        runCatching { QaProgressStore(context).record(json) }
+        runCatching {
+            QaProgressStore(context).record(json)
+            val uid = json.optString("testerUid")
+            if (uid.isNotBlank()) QaProgressSync.enqueue(context, uid)
+        }.onFailure { Log.w("SequmioProgress", "Progress scheduling failed", it) }
         revisionState.value += 1
         if (CloudUploadPrefs(context).enabled) {
             runCatching { CloudRunUploader.enqueue(context, id) }

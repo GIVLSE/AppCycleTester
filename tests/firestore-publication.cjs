@@ -132,6 +132,33 @@ async function main() {
     });
     await check("EV-13 stranger cannot delete evidence", () => assertFails(image(stranger).delete()));
     await check("EV-14 tester can remove shared image", () => assertSucceeds(image(other).delete()));
+    const progress = db => db.doc("users/other/qaProgress/" + pkg);
+    await check("PROGRESS-01 missing profile rejects write", () => assertFails(progress(other).set({days:["2026-11-27"]})));
+    await check("PROGRESS-02 account can save own progress", async () => {
+      await assertSucceeds(other.doc("users/other").set({displayName:"Tester"}));
+      await assertSucceeds(progress(other).set({days:["2026-11-27","2026-11-28"]}));
+    });
+    await check("PROGRESS-03 same account can restore and merge", async () => {
+      await assertSucceeds(other.runTransaction(async tx => {
+        const previous = await tx.get(progress(other));
+        tx.set(progress(other),{days:[...new Set([...previous.get("days"),"2026-11-29","2026-11-28"])]});
+      }));
+      assert.deepEqual((await assertSucceeds(progress(other).get())).get("days"),["2026-11-27","2026-11-28","2026-11-29"]);
+    });
+    await check("PROGRESS-04 developer cannot read private progress", () => assertFails(progress(dev).get()));
+    await check("PROGRESS-05 guest cannot read private progress", () => assertFails(progress(guest).get()));
+    await check("PROGRESS-06 other account cannot write private progress", () => assertFails(progress(stranger).set({days:[]})));
+    await check("PROGRESS-07 extra fields rejected", () => assertFails(progress(other).set({days:[], screenshot:"secret"})));
+    await check("PROGRESS-08 oversized date list rejected", () => assertFails(progress(other).set({days:Array(62).fill("2026-11-27")})));
+    await check("PROGRESS-09 account can list own progress", async () => {
+      assert.equal((await assertSucceeds(other.collection("users/other/qaProgress").get())).size,1);
+      await assertFails(dev.collection("users/other/qaProgress").get());
+    });
+    await check("PROGRESS-10 profile deletion blocks recreation; owner can clean up", async () => {
+      await assertSucceeds(other.doc("users/other").delete());
+      await assertFails(progress(other).set({days:["2026-11-30"]}));
+      await assertSucceeds(progress(other).delete());
+    });
     console.log("RESULT: " + count + "/" + count + " PASSED");
   } finally { await env.cleanup(); }
 }

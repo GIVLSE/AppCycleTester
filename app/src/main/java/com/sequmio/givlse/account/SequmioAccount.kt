@@ -123,6 +123,8 @@ class SequmioAccount(context: Context) {
                     ),
                     SetOptions.merge()
                 )?.await()
+                com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(user.uid,false)
+                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid)
                 refreshDailyDigest()
                 status = "Signed in with Google."
             } catch (error: Exception) {
@@ -171,6 +173,8 @@ class SequmioAccount(context: Context) {
         status = null
         try {
             CloudUploadPrefs(appContext).enabled = false
+            com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(uid,true)
+            com.sequmio.givlse.data.QaProgressSync.cancel(appContext,uid)
             com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(uid,false)
             while (true) {
                 val docs = database.collection("apps").whereEqualTo("ownerUid", uid)
@@ -215,7 +219,15 @@ class SequmioAccount(context: Context) {
                 if (docs.isEmpty()) break
                 docs.forEach { it.reference.delete().await() }
             }
-            database.collection("users").document(uid).delete().await()
+            // Remove the parent first: rules prevent further progress writes without it.
+            val userDoc = database.collection("users").document(uid)
+            userDoc.delete().await()
+            while (true) {
+                val dates = userDoc.collection("qaProgress").limit(100)
+                    .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                if (dates.isEmpty()) break
+                dates.forEach { it.reference.delete().await() }
+            }
             current.delete().await()
             com.sequmio.givlse.data.PendingJoinStore(appContext, uid).clear()
             com.sequmio.givlse.data.QaProgressStore(appContext).clear(uid)
@@ -236,7 +248,10 @@ class SequmioAccount(context: Context) {
 
     suspend fun signOut() {
         CloudUploadPrefs(appContext).enabled = false
-        auth?.currentUser?.uid?.let { com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false) }
+        auth?.currentUser?.uid?.let {
+            com.sequmio.givlse.data.QaProgressSync.cancel(appContext,it)
+            com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false)
+        }
         auth?.signOut()
         profile = null
         com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
