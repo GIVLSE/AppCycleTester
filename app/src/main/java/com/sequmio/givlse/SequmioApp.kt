@@ -220,10 +220,12 @@ internal fun SequmioApp(
     LaunchedEffect(connected) {
         if (connected && message == RUNNER_DISCONNECTED_MESSAGE) message = ""
     }
-    val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
+    val notificationsGranted = remember(permissionRefreshToken) {
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED)
+    }
     val openPrivacy = {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://givlse.github.io/AppCycleTester/privacy.html"))
@@ -727,13 +729,13 @@ internal fun SequmioApp(
                     onBack = { page = setupReturnPage },
                     onAppInfo = openAppDetails,
                     onAccessibility = openAccessibility,
-                    onAccessibilityList = openAccessibilityList,
                     onRetryConnection = refreshRunnerConnection,
-                    onNotifications = requestNotificationPermission,
-                    onDisplaySettings = openDisplaySettings,
-                    onPrivacy = openPrivacy,
-                    onStart = { if (setupReturnPage == Page.ONBOARDING) page = Page.ONBOARDING else start() },
-                    onboarding = setupReturnPage == Page.ONBOARDING
+                    onNotifications = {
+                        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) requestNotificationPermission()
+                        else context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    },
+                    onDisplaySettings = openDisplaySettings
                 )
             }
         }
