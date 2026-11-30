@@ -286,7 +286,12 @@ internal fun SequmioCommunityCatalog(
                 }
                 matches.forEach { app ->
                     val member = app.packageName in joined
-                    SeqCard(Modifier.fillMaxWidth()) {
+                    val openDetails: () -> Unit = {
+                        notice = ""
+                        if (member || uid == app.ownerUid) selected = app else openJoin(app)
+                    }
+                    SeqCard(Modifier.fillMaxWidth().clickable(enabled = !busy,
+                        onClickLabel = "Open " + app.name, onClick = openDetails)) {
                         Column(Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,26 +309,9 @@ internal fun SequmioCommunityCatalog(
                                     }
                                 }
                                 if (uid == app.ownerUid) {
-                                    SeqIconAction(Icons.Outlined.Forum, "Community discussion",
-                                        onClick = { notice = ""; selected = app },
-                                        modifier = Modifier.size(34.dp))
-                                    val local = installed.firstOrNull { it.packageName == app.packageName }
-                                    if (local != null) {
-                                        Surface(onClick = { onOwnedTest(app, local) },
-                                            shape = RoundedCornerShape(50),
-                                            color = SeqColors.Teal.copy(alpha = 0.15f),
-                                            contentColor = SeqColors.Teal) {
-                                            Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                                verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Outlined.PlayArrow, "Add My App to Runner",
-                                                    Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("My App", fontSize = 12.sp, maxLines = 1)
-                                            }
-                                        }
-                                    } else SeqChip("My App", SeqColors.Teal)
+                                    SeqChip("My App", SeqColors.Teal)
                                 } else if (member) {
-                                    Surface(onClick = { notice = ""; selected = app },
+                                    Surface(onClick = openDetails, enabled = !busy,
                                         shape = RoundedCornerShape(50),
                                         color = SeqColors.Success.copy(alpha = 0.15f),
                                         contentColor = SeqColors.Success) {
@@ -336,7 +324,7 @@ internal fun SequmioCommunityCatalog(
                                     }
                                 } else {
                                     val continuing = app.packageName in pending
-                                    Surface(onClick = { notice = ""; openJoin(app) },
+                                    Surface(onClick = openDetails,
                                         enabled = !busy,
                                         shape = RoundedCornerShape(50),
                                         color = if (continuing) Color(0xFF72521C) else SeqColors.PrimaryDark,
