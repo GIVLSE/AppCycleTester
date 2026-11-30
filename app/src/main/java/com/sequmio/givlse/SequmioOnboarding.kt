@@ -115,7 +115,7 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
     consent: Boolean,accessibilityReady: Boolean,systemEnabled: Boolean,notificationsGranted: Boolean,
     onStep: (Int)->Unit,onChoice: (String)->Unit,onPermissions: ()->Unit,
     onNotifications: ()->Unit,onSkip: ()->Unit,onFinish: ()->Unit,
-    reportsEnabled: Boolean, onEnableReports: ()->Unit) {
+    reportsEnabled: Boolean, evidenceEnabled: Boolean, onEnableReports: ()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val signedIn=account.profile!=null
@@ -184,7 +184,17 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
                     IntroRow(Icons.Outlined.PhoneAndroid,"Device and app versions","Tester account ID, device model, Android and app build")
                     IntroRow(Icons.Outlined.Schedule,"Test duration","Scenario names, step timings and technical results")
                     IntroStatus("QA Reports enabled",reportsEnabled)
-                    Text("Metadata is sent automatically via Firebase to the tested app developer after a test. No screen contents or typed text. Screenshots require separate consent. You can disable sharing in Settings and continue local testing.",
+                    IntroRow(Icons.Outlined.Image,"Screenshot Evidence",
+                        if (android.os.Build.VERSION.SDK_INT >= 34) "Optional. Automatically share failure screenshots with the app developer."
+                        else "Available on Android 14 and later.", IntroGreen)
+                    if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        IntroStatus("Screenshot Evidence enabled",evidenceEnabled)
+                        if (reportsEnabled && !evidenceEnabled && signedIn) {
+                            SeqGlassButton("Enable Screenshot Evidence", SeqColors.Primary,
+                                onClick = onEnableReports, modifier = Modifier.fillMaxWidth(), enabled = !account.busy)
+                        }
+                    } else Text("Screenshot Evidence unavailable on this device.", color=IntroMuted,fontSize=12.sp)
+                    Text("QA metadata is sent via Firebase. Screenshots are sent automatically only with your separate agreement. You can disable either feature in Settings.",
                         color=IntroMuted,fontSize=12.sp,textAlign=TextAlign.Center)
                 }
                 4 -> {
@@ -211,6 +221,8 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
                         IntroStatus("Signed in with Google",signedIn)
                         IntroStatus("Accessibility enabled",ready)
                         IntroStatus("QA Reports enabled",reportsEnabled)
+                        if (android.os.Build.VERSION.SDK_INT >= 34)
+                            IntroStatus("Screenshot Evidence (optional)",evidenceEnabled)
                         IntroStatus("Learned how it works",true)
                     }
                     if(!signedIn || !ready || !reportsEnabled) Text("You can complete the remaining setup in Settings at any time.",color=IntroMuted,fontSize=13.sp,textAlign=TextAlign.Center)
@@ -249,7 +261,7 @@ internal fun SequmioOnboarding(step: Int,choice: String,account: SequmioAccount,
                 }
             }
             3 -> {
-                SeqPrimaryButton(if(reportsEnabled) "Continue" else "Enable QA Reports",
+                SeqPrimaryButton(if(reportsEnabled) "Continue" else "Review & enable sharing",
                     { if(reportsEnabled) onStep(4) else onEnableReports() },Modifier.fillMaxWidth(),
                     enabled=signedIn && !account.busy)
                 if(!reportsEnabled) TextButton(onClick={onStep(4)},modifier=Modifier.align(Alignment.CenterHorizontally)) {

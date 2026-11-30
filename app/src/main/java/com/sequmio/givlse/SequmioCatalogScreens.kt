@@ -481,9 +481,14 @@ internal fun SequmioCommunityCatalog(
             }
             }
             if (notice.isNotBlank()) Text(notice, color = SeqColors.Muted)
-            if (askReports && uid != null) QaReportsConsentDialog(onDismiss = { askReports = false }, onEnable = {
-                if (reports.setFor(uid,true)) notice = "QA Reports enabled. Confirm to finish joining."
-                askReports = false
+            if (askReports && uid != null) QaReportsConsentDialog(onDismiss = { askReports = false }, onEnable = { includeEvidence ->
+                val saved = enableQaSharing(context, uid, includeEvidence)
+                if (saved) {
+                    notice = if (includeEvidence) "QA Reports and Screenshot Evidence enabled. Confirm to finish joining."
+                        else "QA Reports enabled. Confirm to finish joining."
+                    askReports = false
+                }
+                saved
             })
             if (member || owned) {
                 if (!owned) {

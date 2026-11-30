@@ -105,6 +105,11 @@ internal fun SequmioApp(
     val uploadPrefs = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
     var reportConsentRevision by remember { mutableIntStateOf(0) }
     val reportsEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) { uploadPrefs.enabled }
+    val evidenceEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) {
+        Build.VERSION.SDK_INT >= 34 && ownerUid?.let {
+            com.sequmio.givlse.data.EvidenceStore(context).enabled(it)
+        } == true
+    }
     var reportConsentFor by remember(ownerUid) { mutableStateOf<String?>(null) }
     var consentFromOnboarding by remember(ownerUid) { mutableStateOf(false) }
     var onboardingStep by rememberSaveable { mutableIntStateOf(store.onboardingStep()) }
@@ -435,6 +440,7 @@ internal fun SequmioApp(
                     onNotifications = requestNotificationPermission,
                     onSkip = { finishOnboarding(onboardingReturn) },
                     reportsEnabled = reportsEnabled,
+                    evidenceEnabled = evidenceEnabled,
                     onEnableReports = { consentFromOnboarding = true; reportConsentFor = ownerUid },
                     onFinish = {
                         val destination = when(onboardingChoice) {
@@ -747,15 +753,17 @@ internal fun SequmioApp(
         }
     }
     reportConsentFor?.let { uid ->
-        QaReportsConsentDialog(onDismiss = { reportConsentFor = null }, onEnable = {
-            if (uploadPrefs.setFor(uid,true)) {
-                reportConsentRevision++
+        QaReportsConsentDialog(onDismiss = { reportConsentFor = null }, onEnable = { includeEvidence ->
+            val saved = enableQaSharing(context, uid, includeEvidence)
+            reportConsentRevision++
+            if (saved) {
+                reportConsentFor = null
                 if (consentFromOnboarding && page == Page.ONBOARDING) {
                     onboardingStep = 4
                     if (!store.onboardingFinished()) store.saveOnboardingStep(4)
                 }
             }
-            reportConsentFor = null
+            saved
         })
     }
     completion?.let { result ->

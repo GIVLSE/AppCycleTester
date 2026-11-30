@@ -16,3 +16,9 @@ Additional settings refinements:
 - Screenshot Evidence uses a consent-aware switch, respects QA Reports/account/Android 14+ prerequisites and updates immediately on explicit agreement or disable.
 - Shared rounded dialog action buttons for consent, confirm, cancel, save, close and destructive actions. Navigation links remain links.
 - Verify screenshot consent cancel/agree, disabling QA Reports, and dialogs on narrow screens before rollout.
+
+QA sharing setup:
+- Getting Started Step 3 shows QA Reports and Screenshot Evidence with independent actual statuses; the completion summary includes optional evidence.
+- Shared informed-consent dialog recommends the primary Agree & enable both action (Android 14+) and offers QA Reports only or Cancel. Existing metadata consent never silently enables screenshots. Android 13 and earlier retain metadata-only support.
+- Settings QA Reports also shows the evidence switch; onboarding, joining, and Runner use the same consent flow. Evidence remains optional.
+- Device checks: fresh grant both; reports only; cancel; existing report-only accounts; Android 13/14+; disable evidence without disabling reports; disable reports clears pending screenshot consent; re-open onboarding without regranting declined evidence.

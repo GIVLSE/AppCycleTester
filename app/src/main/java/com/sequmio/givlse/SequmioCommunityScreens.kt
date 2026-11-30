@@ -260,7 +260,6 @@ internal fun SequmioSettings(
     }
     var shareResults by remember { mutableStateOf(uploadPrefs.enabled) }
     var confirmSharing by remember(profile?.uid) { mutableStateOf(false) }
-    var autoEvidenceOptIn by remember(profile?.uid) { mutableStateOf(false) }
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
@@ -283,7 +282,7 @@ internal fun SequmioSettings(
     }
     fun changeSharing(desired: Boolean) {
         if (!canShare) return
-        if (desired) { autoEvidenceOptIn = false; confirmSharing = true } else {
+        if (desired) { confirmSharing = true } else {
             shareResults = false
             uploadPrefs.enabled = false
             profile?.uid?.let { evidenceStore.setEnabled(it,false) }
@@ -423,6 +422,19 @@ internal fun SequmioSettings(
                                 changeSharing(desired)
                             })
                     }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Screenshot Evidence", fontWeight = FontWeight.SemiBold)
+                            Text(if (android.os.Build.VERSION.SDK_INT >= 34) "Optional automatic failure screenshots"
+                                else "Requires Android 14+", color = SeqColors.Muted, fontSize = 12.sp)
+                        }
+                        Switch(checked = evidenceEnabled, enabled = shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34,
+                            onCheckedChange = { desired ->
+                                if (desired) showReports = false
+                                changeEvidence(desired)
+                            })
+                    }
                     if (!canShare) Text("Sign in to enable sharing.", color = SeqColors.Muted, fontSize = 12.sp)
                     Text(uploadPrefs.lastStatus, color = SeqColors.Muted, fontSize = 12.sp)
                     if (profile != null) {
@@ -439,45 +451,14 @@ internal fun SequmioSettings(
             confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text("Close") } })
     }
     if (confirmSharing) {
-        AlertDialog(
-            onDismissRequest = { confirmSharing = false },
-            containerColor = SeqColors.CardRaised,
-            titleContentColor = SeqColors.Text,
-            textContentColor = SeqColors.Text,
-            title = { Text("Allow automatic QA report upload?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Following a completed or interrupted test, Sequmio may automatically send metadata to the app owner: account tester ID, device model, Android and build version, scenario steps, timing and outcomes. Metadata includes no screenshots or typed text.")
-                    if(android.os.Build.VERSION.SDK_INT>=34) {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked=autoEvidenceOptIn,onCheckedChange={autoEvidenceOptIn=it})
-                            Text("Also automatically share failure screenshots",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                        }
-                        Text("Optional. When enabled, a failed assertion in a test you start captures the tested app window and automatically sends it to its developer via Firebase, without per-image review. Images may contain private information; use non-sensitive test data only. Disable in Settings at any time.",fontSize=12.sp,color=SeqColors.Muted)
-                    }
-                }
-            },
-            confirmButton = {
-                SeqDialogButton(onClick = {
-                    val uid = profile?.uid
-                    if(uid == null || !uploadPrefs.setFor(uid,true)) {
-                        confirmSharing = false
-                        return@SeqDialogButton
-                    }
-                    if(autoEvidenceOptIn && android.os.Build.VERSION.SDK_INT>=34) profile?.uid?.let {
-                        evidenceStore.setEnabled(it,true)
-                        evidenceConsent = evidenceStore.consent(it)
-                    }
-                    shareResults = true
-                    confirmSharing = false
-                }) { Text("Enable sharing") }
-            },
-            dismissButton = {
-                SeqDialogButton(secondary = true, onClick = { confirmSharing = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
+        QaReportsConsentDialog(onDismiss = { confirmSharing = false }, onEnable = { includeEvidence ->
+            val uid = profile?.uid
+            val saved = uid != null && enableQaSharing(context, uid, includeEvidence)
+            shareResults = uploadPrefs.enabled
+            evidenceConsent = uid?.let(evidenceStore::consent) == true
+            if (saved) confirmSharing = false
+            saved
+        })
     }
     if (confirmDeletion) {
         AlertDialog(
