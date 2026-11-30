@@ -244,6 +244,7 @@ internal fun SequmioSettings(
     account: SequmioAccount,
     onBack: () -> Unit,
     onPermissions: () -> Unit,
+    onSupport: () -> Unit,
     onAbout: () -> Unit,
     onGettingStarted: () -> Unit
 ) {
@@ -262,7 +263,6 @@ internal fun SequmioSettings(
     var confirmSharing by remember(profile?.uid) { mutableStateOf(false) }
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
-    var showSupport by remember { mutableStateOf(false) }
     var showEvidence by remember(profile?.uid) { mutableStateOf(false) }
     val evidenceStore = remember(context) { com.sequmio.givlse.data.EvidenceStore(context) }
     var evidenceConsent by remember(profile?.uid) { mutableStateOf(profile?.uid?.let(evidenceStore::consent) == true) }
@@ -388,7 +388,7 @@ internal fun SequmioSettings(
                 "Required for recording and automation", onClick = onPermissions)
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
-                onClick = { showSupport = true })
+                onClick = onSupport)
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.CheckCircle, "Getting Started", "Review the setup guide",
                 onClick = onGettingStarted)
@@ -400,12 +400,6 @@ internal fun SequmioSettings(
     if (showEvidence) EvidenceSettingsDialog(account,
         onDismiss = { showEvidence = false },
         onConsentChanged = { evidenceConsent = it })
-    if (showSupport) {
-        AlertDialog(onDismissRequest = { showSupport = false },
-            title = { Text("Support") },
-            text = { Text("Coming soon") },
-            confirmButton = { SeqDialogButton(onClick = { showSupport = false }) { Text("Close") } })
-    }
     if (showReports) {
         AlertDialog(onDismissRequest = { showReports = false },
             title = { Text("QA Reports") },

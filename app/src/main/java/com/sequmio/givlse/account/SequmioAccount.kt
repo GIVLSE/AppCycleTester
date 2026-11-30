@@ -243,6 +243,16 @@ class SequmioAccount(context: Context) {
                 if (docs.isEmpty()) break
                 docs.forEach { it.reference.delete().await() }
             }
+            // Support messages are private account data. Delete the thread before its Auth identity.
+            val supportThread = database.collection("supportThreads").document(uid)
+            while (true) {
+                val docs = supportThread.collection("messages").limit(100)
+                    .get(com.google.firebase.firestore.Source.SERVER).await().documents
+                if (docs.isEmpty()) break
+                docs.forEach { it.reference.delete().await() }
+            }
+            supportThread.delete().await()
+            com.sequmio.givlse.SupportPush.unregister(appContext, this)
             // Remove the parent first: rules prevent further progress writes without it.
             val userDoc = database.collection("users").document(uid)
             userDoc.delete().await()
@@ -272,6 +282,7 @@ class SequmioAccount(context: Context) {
     }
 
     suspend fun signOut() {
+        com.sequmio.givlse.SupportPush.unregister(appContext, this)
         // Keep the account-specific report consent; no uploads while signed out.
         auth?.currentUser?.uid?.let {
             com.sequmio.givlse.data.QaProgressSync.cancel(appContext,it)

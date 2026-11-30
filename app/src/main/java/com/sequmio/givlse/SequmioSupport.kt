@@ -1,0 +1,198 @@
+package com.sequmio.givlse
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import com.sequmio.givlse.account.SequmioAccount
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+private data class SupportThread(val uid: String, val name: String, val fromSupport: Boolean)
+private data class SupportMessage(val id: String, val body: String, val fromSupport: Boolean, val time: String)
+
+@Composable
+internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignIn: () -> Unit,
+    onNotificationSettings: () -> Unit) {
+    val profile = account.profile
+    val uid = profile?.uid
+    val db = account.cloudStore()
+    val scope = rememberCoroutineScope()
+    var admin by remember(uid) { mutableStateOf<Boolean?>(null) }
+    var selected by remember(uid) { mutableStateOf<SupportThread?>(null) }
+    var threads by remember(uid) { mutableStateOf<List<SupportThread>>(emptyList()) }
+    var listError by remember(uid) { mutableStateOf("") }
+    var retry by remember(uid) { mutableIntStateOf(0) }
+    LaunchedEffect(uid, retry) {
+        admin = if (uid != null && db != null) SupportPush.isAdmin(account) else false
+    }
+    val threadUid = if (admin == true) selected?.uid else uid
+    BackHandler {
+        if (admin == true && selected != null) selected = null else onBack()
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SeqTopBar(if (admin == true && selected != null) selected?.name.orEmpty() else "Support") {
+            if (admin == true && selected != null) selected = null else onBack()
+        }
+        if (profile == null || db == null) {
+            Text("Sign in with Google to contact Sequmio support.", color = SeqColors.Muted)
+            SeqPrimaryButton("Sign in", onSignIn, Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (admin == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (admin == true && selected == null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Support inbox", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Latest conversations · private", color = SeqColors.Muted, fontSize = 12.sp)
+                }
+                IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
+                IconButton(onClick = onNotificationSettings) { Icon(Icons.Outlined.Notifications, "Notification settings") }
+            }
+            DisposableEffect(uid, retry) {
+                val registration = db.collection("supportThreads").orderBy("updatedAt", Query.Direction.DESCENDING)
+                    .limit(100).addSnapshotListener { snap, err ->
+                        if (err != null) listError = "Inbox unavailable. Please retry."
+                        else {
+                            listError = ""
+                            threads = snap?.documents.orEmpty().map { d ->
+                                SupportThread(d.id, d.getString("ownerName") ?: "Tester", d.getBoolean("lastFromSupport") == true)
+                            }
+                        }
+                    }
+                onDispose { registration.remove() }
+            }
+            if (listError.isNotBlank()) Text(listError, color = SeqColors.Error)
+            if (threads.isEmpty() && listError.isBlank()) Text("No conversations yet.", color = SeqColors.Muted)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(threads, key = { it.uid }) { thread ->
+                    SeqCard(Modifier.fillMaxWidth().clickable { selected = thread }) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SequmioUserAvatar(thread.name, null)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(thread.name, fontWeight = FontWeight.SemiBold)
+                                Text(if (thread.fromSupport) "Support replied" else "User message",
+                                    fontSize = 12.sp, color = if (thread.fromSupport) SeqColors.Muted else SeqColors.Teal)
+                                Text(thread.uid.take(12), fontSize = 11.sp, color = SeqColors.Muted)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
+                        }
+                    }
+                }
+            }
+        } else if (threadUid != null) {
+            key(threadUid, admin) {
+                SupportConversation(account, threadUid, admin == true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: String, admin: Boolean) {
+    val profile = account.profile ?: return
+    val db = account.cloudStore() ?: return
+    val thread = remember(db, threadUid) { db.collection("supportThreads").document(threadUid) }
+    val scope = rememberCoroutineScope()
+    var messages by remember { mutableStateOf<List<SupportMessage>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scroll = rememberLazyListState()
+    DisposableEffect(thread, reload) {
+        val listener = thread.collection("messages").orderBy("createdAt").limitToLast(100)
+            .addSnapshotListener { snap, err ->
+                loading = false
+                if (err != null) error = "Messages unavailable. Check connection or retry."
+                else {
+                    messages = snap?.documents.orEmpty().map { d ->
+                        SupportMessage(d.id, d.getString("body").orEmpty(), d.getBoolean("fromSupport") == true,
+                            d.getTimestamp("createdAt")?.toDate()?.let {
+                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(it)
+                            }.orEmpty())
+                    }
+                }
+            }
+        onDispose { listener.remove() }
+    }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.isNotEmpty()) scroll.scrollToItem(messages.lastIndex)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (admin) "Private conversation" else "Private chat with Sequmio support",
+            color = SeqColors.Teal, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = { error = ""; loading = true; reload++ }) { Icon(Icons.Outlined.Refresh, "Refresh messages") }
+    }
+    Text("Do not share passwords, credentials or sensitive personal information. Latest 100 messages are shown.",
+        color = SeqColors.Muted, fontSize = 12.sp)
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!loading && messages.isEmpty() && error.isBlank()) item { Text("No messages yet.", color = SeqColors.Muted) }
+        items(messages, key = { it.id }) { message ->
+            val mine = message.fromSupport == admin
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                Surface(shape = RoundedCornerShape(16.dp),
+                    color = if (mine) SeqColors.PrimaryDark else SeqColors.Card,
+                    contentColor = SeqColors.Text, modifier = Modifier.fillMaxWidth(.86f)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (message.fromSupport) "Sequmio Support" else if (mine) "You" else "User",
+                            fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                            color = if (message.fromSupport) SeqColors.Teal else SeqColors.Primary)
+                        Text(message.body, fontSize = 14.sp)
+                        Text(message.time, color = SeqColors.Muted, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+    OutlinedTextField(value = draft, onValueChange = { if (it.length <= 2000) draft = it },
+        modifier = Modifier.fillMaxWidth(), label = { Text(if (admin) "Write a reply" else "Write a message") },
+        maxLines = 4, enabled = !sending, supportingText = { Text(draft.length.toString() + "/2000") })
+    SeqPrimaryButton(if (sending) "Sending..." else "Send", onClick = {
+        if (!sending && draft.isNotBlank()) {
+            sending = true
+            val body = draft.trim()
+            scope.launch {
+                try {
+                    val message = thread.collection("messages").document()
+                    db.runBatch { batch ->
+                        val summary = mutableMapOf<String, Any>("ownerUid" to threadUid,
+                            "updatedAt" to FieldValue.serverTimestamp(), "lastFromSupport" to admin,
+                            "lastMessageId" to message.id)
+                        if (!admin) summary["ownerName"] = profile.name.ifBlank { "Tester" }.take(120)
+                        batch.set(thread, summary, com.google.firebase.firestore.SetOptions.merge())
+                        batch.set(message, mapOf("authorUid" to profile.uid, "fromSupport" to admin,
+                            "body" to body, "createdAt" to FieldValue.serverTimestamp()))
+                    }.await()
+                    draft = ""; error = ""
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = "Message could not be sent. Please retry." }
+                finally { sending = false }
+            }
+        }
+    }, modifier = Modifier.fillMaxWidth(), enabled = !sending && draft.isNotBlank(), icon = Icons.Outlined.Send)
+}

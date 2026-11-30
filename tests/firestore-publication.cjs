@@ -202,6 +202,58 @@ async function main() {
       await assertSucceeds(dev.doc("appComments/first").delete());
       await assertSucceeds(dev.doc("appComments/reply").delete());
     });
+    const adminEmail = "admin@example.test";
+    const admin = env.authenticatedContext("support-admin", {
+      email: adminEmail, email_verified: true, firebase: { sign_in_provider: "google.com" }
+    }).firestore();
+    const impostor = env.authenticatedContext("impostor", {
+      email: adminEmail, email_verified: true, firebase: { sign_in_provider: "google.com" }
+    }).firestore();
+    await env.withSecurityRulesDisabled(async context => {
+      await context.firestore().doc("supportConfig/admin").set({uid:"support-admin",email:adminEmail});
+    });
+    const writeSupport = (client, uid, authorUid, id, fromSupport, extra={}) => {
+      const batch = client.batch();
+      const thread = client.doc("supportThreads/"+uid);
+      const now = firebase.firestore.FieldValue.serverTimestamp();
+      batch.set(thread, {ownerUid:uid, ...(fromSupport?{}:{ownerName:"Tester"}),
+        updatedAt:now,lastFromSupport:fromSupport,lastMessageId:id}, {merge:true});
+      batch.set(thread.collection("messages").doc(id), {authorUid,fromSupport,body:"Support test",createdAt:now,...extra});
+      return batch.commit();
+    };
+    await check("SUP-01 private user creates thread and message atomically", () =>
+      assertSucceeds(writeSupport(other,"other","other","m1",false)));
+    await check("SUP-02 own thread and message query", () =>
+      assertSucceeds(other.collection("supportThreads/other/messages").orderBy("createdAt").limitToLast(100).get()));
+    await check("SUP-03 stranger and guest cannot read or reply", async () => {
+      await assertFails(stranger.doc("supportThreads/other").get());
+      await assertFails(stranger.collection("supportThreads/other/messages").get());
+      await assertFails(guest.collection("supportThreads/other/messages").get());
+      await assertFails(writeSupport(stranger,"other","stranger","m2",false));
+    });
+    await check("SUP-04 admin lists inbox and replies", async () => {
+      assert.equal((await assertSucceeds(admin.collection("supportThreads").orderBy("updatedAt","desc").get())).size,1);
+      await assertSucceeds(writeSupport(admin,"other","support-admin","m2",true));
+    });
+    await check("SUP-05 verified email alone cannot impersonate configured admin", async () => {
+      await assertFails(impostor.doc("supportConfig/admin").get());
+      await assertFails(impostor.collection("supportThreads").get());
+      await assertFails(writeSupport(other,"other","other","fake",true));
+    });
+    await check("SUP-06 user cannot change administrator configuration or device tokens", async () => {
+      await assertFails(other.doc("supportConfig/admin").set({uid:"other",email:"other@example.test"}));
+      await assertFails(other.doc("supportConfig/admin/devices/test").set({uid:"other",token:"fake",updatedAt:firebase.firestore.FieldValue.serverTimestamp()}));
+      await assertSucceeds(admin.doc("supportConfig/admin/devices/test").set({uid:"support-admin",token:"fake",updatedAt:firebase.firestore.FieldValue.serverTimestamp()}));
+    });
+    await check("SUP-07 invalid and standalone message denied", async () => {
+      await assertFails(writeSupport(other,"other","other","large",false,{body:"A".repeat(2001)}));
+      await assertFails(other.doc("supportThreads/other/messages/standalone").set({authorUid:"other",fromSupport:false,body:"test",createdAt:firebase.firestore.FieldValue.serverTimestamp()}));
+    });
+    await check("SUP-08 account cleanup deletes own conversation", async () => {
+      await assertSucceeds(other.doc("supportThreads/other/messages/m1").delete());
+      await assertSucceeds(other.doc("supportThreads/other/messages/m2").delete());
+      await assertSucceeds(other.doc("supportThreads/other").delete());
+    });
     console.log("RESULT: " + count + "/" + count + " PASSED");
   } finally { await env.cleanup(); }
 }

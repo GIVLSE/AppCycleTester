@@ -68,13 +68,14 @@ private const val RUNNER_DISCONNECTED_MESSAGE =
     "Android access is enabled, but Runner is not connected. Retry connection below."
 
 private enum class Page { RUNNER, APP_LIST, PLAN_APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
-    SETTINGS, ABOUT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
+    SETTINGS, ABOUT, SUPPORT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
 
 @Composable
 internal fun SequmioApp(
     permissionRefreshToken: Int,
     systemAccessibilityEnabled: Boolean,
     resultOpenVersion: Int,
+    supportOpenVersion: Int,
     requestNotificationPermission: () -> Unit,
     refreshRunnerConnection: () -> Unit,
     openAccessibility: () -> Unit,
@@ -102,6 +103,12 @@ internal fun SequmioApp(
     var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
+    LaunchedEffect(ownerUid, permissionRefreshToken) {
+        if (ownerUid != null) SupportPush.registerIfAdmin(context, account)
+    }
+    LaunchedEffect(supportOpenVersion) {
+        if (supportOpenVersion > 0) page = Page.SUPPORT
+    }
     val uploadPrefs = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
     var reportConsentRevision by remember { mutableIntStateOf(0) }
     val reportsEnabled = remember(ownerUid,page,reportConsentRevision,permissionRefreshToken) { uploadPrefs.enabled }
@@ -711,6 +718,7 @@ internal fun SequmioApp(
                     account = account,
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
+                    onSupport = { page = Page.SUPPORT },
                     onAbout = { page = Page.ABOUT },
                     onGettingStarted = {
                         store.hideGettingStarted(false); checklistHidden = false
@@ -718,6 +726,14 @@ internal fun SequmioApp(
                         onboardingReturn = Page.SETTINGS; page = Page.ONBOARDING
                     }
                 )
+                Page.SUPPORT -> SequmioSupport(account,
+                    onBack = { page = Page.SETTINGS },
+                    onSignIn = { openSettings() },
+                    onNotificationSettings = {
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails()
+                    })
                 Page.ABOUT -> {
                     androidx.activity.compose.BackHandler { page = Page.SETTINGS }
                     SequmioAbout(onBack = { page = Page.SETTINGS })

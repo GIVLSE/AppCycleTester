@@ -22,3 +22,9 @@ QA sharing setup:
 - Shared informed-consent dialog recommends the primary Agree & enable both action (Android 14+) and offers QA Reports only or Cancel. Existing metadata consent never silently enables screenshots. Android 13 and earlier retain metadata-only support.
 - Settings QA Reports also shows the evidence switch; onboarding, joining, and Runner use the same consent flow. Evidence remains optional.
 - Device checks: fresh grant both; reports only; cancel; existing report-only accounts; Android 13/14+; disable evidence without disabling reports; disable reports clears pending screenshot consent; re-open onboarding without regranting declined evidence.
+
+Support:
+- Private authenticated conversations, administrator inbox and replies, live Firestore updates.
+- Data-only FCM push to administrator's registered Android devices. Requires notification permission and Google Play services. Open Support by tapping alert. No email address in source; configure supportConfig/admin with exact verified Google email and Firebase Auth UID in Firebase Console.
+- Deploy Firestore rules and supportMessageNotification Cloud Function before distributing. No new composite index. Do not change existing QA digest function.
+- Verify real device push while app is foreground/background, admin authorization, two-user isolation, account cleanup, notification permission and sign-out. No CI until requested.

@@ -34,11 +34,13 @@ import androidx.compose.ui.Modifier
 class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SHOW_RUN_RESULT = "com.sequmio.givlse.SHOW_RUN_RESULT"
+        const val ACTION_SHOW_SUPPORT = "com.sequmio.givlse.SHOW_SUPPORT"
         const val EXTRA_AUTOMATIC_RETURN = "automatic_return_token"
         const val EXTRA_MANUAL_RETURN = "manual_return_token"
     }
 
     private val runResultOpenVersion = MutableStateFlow(0)
+    private val supportOpenVersion = MutableStateFlow(0)
     private var pendingReturnToken = 0L
     private var pendingManualToken = 0L
     private var activityResumed = false
@@ -55,6 +57,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         readReturnIntent(intent)
         if (intent.action == ACTION_SHOW_RUN_RESULT) runResultOpenVersion.value += 1
+        if (intent.action == ACTION_SHOW_SUPPORT) {
+            supportOpenVersion.value += 1
+            intent.action = null
+        }
         confirmResultIfVisible()
     }
 
@@ -160,6 +166,10 @@ class MainActivity : ComponentActivity() {
         com.sequmio.givlse.data.EvidenceStore(this).purgeLegacy()
         readReturnIntent(intent)
         if (intent?.action == ACTION_SHOW_RUN_RESULT) runResultOpenVersion.value += 1
+        if (intent?.action == ACTION_SHOW_SUPPORT) {
+            supportOpenVersion.value += 1
+            intent?.action = null
+        }
         if (CycleAccessibilityService.instance == null) {
             RunReportStore(this).recoverInterrupted()
         }
@@ -171,6 +181,7 @@ class MainActivity : ComponentActivity() {
             val permissionRefresh by settingsReturnVersion.collectAsState()
             val systemEnabled by accessibilityEnabled.collectAsState()
             val resultOpenVersion by runResultOpenVersion.collectAsState()
+            val supportVersion by supportOpenVersion.collectAsState()
             val run by RunnerRuntime.state.collectAsState()
             SideEffect {
                 if (run.phase == RunPhase.RUNNING || run.phase == RunPhase.PAUSED)
@@ -191,6 +202,7 @@ class MainActivity : ComponentActivity() {
                             permissionRefreshToken = permissionRefresh,
                             systemAccessibilityEnabled = systemEnabled,
                             resultOpenVersion = resultOpenVersion,
+                            supportOpenVersion = supportVersion,
                             requestNotificationPermission = {
                                 if (Build.VERSION.SDK_INT >= 33)
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
