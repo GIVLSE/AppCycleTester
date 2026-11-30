@@ -53,7 +53,8 @@ internal fun SequmioAccessSetup(
     onDisplaySettings: () -> Unit,
     onPrivacy: () -> Unit,
     onBack: () -> Unit,
-    onStart: () -> Unit
+    onStart: () -> Unit,
+    onboarding: Boolean = false
 ) {
     var consentChecked by remember { mutableStateOf(false) }
     val manualPath = when (Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)) {
@@ -284,7 +285,7 @@ internal fun SequmioAccessSetup(
             Text("Open Android screen timeout settings")
         }
         if (consent && ready) {
-            SeqPrimaryButton("Start test", onStart, Modifier.fillMaxWidth())
+            SeqPrimaryButton(if (onboarding) "Return to setup guide" else "Start test", onStart, Modifier.fillMaxWidth())
         } else if (consent) {
             Text(
                 if (systemEnabled) "Permission is already granted. Wait for Android to connect the Runner. If it remains disconnected, reopen the service settings."
@@ -293,6 +294,6 @@ internal fun SequmioAccessSetup(
             )
         }
         SeqTextButton(onClick = onPrivacy) { Text("Privacy Policy") }
-        SeqTextButton(onClick = onBack) { Text("Back to Sequmio") }
+        SeqTextButton(onClick = onBack) { Text(if (onboarding) "Back to setup guide" else "Back to Sequmio") }
     }
 }

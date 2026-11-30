@@ -245,7 +245,8 @@ internal fun SequmioSettings(
     onBack: () -> Unit,
     onPermissions: () -> Unit,
     onDisplaySettings: () -> Unit,
-    onAbout: () -> Unit
+    onAbout: () -> Unit,
+    onGettingStarted: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -383,6 +384,9 @@ internal fun SequmioSettings(
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
                 onClick = { showSupport = true })
+            SettingsRowDivider()
+            SettingsMenuRow(Icons.Outlined.CheckCircle, "Getting Started", "Review the setup guide",
+                onClick = onGettingStarted)
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Info, "About", "App version, build info, and legal",
                 onClick = onAbout)

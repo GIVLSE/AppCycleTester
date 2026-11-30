@@ -12,6 +12,11 @@ import org.json.JSONObject
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("app_cycle_tester", Context.MODE_PRIVATE)
 
+    fun onboardingFinished() = prefs.getBoolean("onboarding_v1_finished", false)
+    fun finishOnboarding() { prefs.edit().putBoolean("onboarding_v1_finished",true).apply() }
+    fun gettingStartedHidden() = prefs.getBoolean("getting_started_hidden", false)
+    fun hideGettingStarted(value: Boolean) { prefs.edit().putBoolean("getting_started_hidden",value).apply() }
+
     fun floatingIndicatorEnabled(): Boolean = prefs.getBoolean("floating_indicator_enabled", true)
     fun setFloatingIndicatorEnabled(value: Boolean) {
         prefs.edit().putBoolean("floating_indicator_enabled", value).apply()

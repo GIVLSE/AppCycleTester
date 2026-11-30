@@ -68,7 +68,7 @@ private const val RUNNER_DISCONNECTED_MESSAGE =
     "Android access is enabled, but Runner is not connected. Retry connection below."
 
 private enum class Page { RUNNER, APP_LIST, PLAN_APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
-    SETTINGS, ABOUT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS }
+    SETTINGS, ABOUT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
 
 @Composable
 internal fun SequmioApp(
@@ -97,11 +97,22 @@ internal fun SequmioApp(
     val runner by RunnerRuntime.state.collectAsState()
     var plan by remember { mutableStateOf(store.loadPlan()) }
     var consent by remember { mutableStateOf(store.accessConsentGiven()) }
-    var page by remember { mutableStateOf(Page.RUNNER) }
+    var page by rememberSaveable { mutableStateOf(Page.RUNNER) }
     var settingsReturnPage by remember { mutableStateOf(Page.RUNNER) }
-    var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
+    var setupReturnPage by rememberSaveable { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
+    var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
+    var onboardingChoice by rememberSaveable { mutableStateOf("runner") }
+    var onboardingReturn by rememberSaveable { mutableStateOf(Page.RUNNER) }
+    var checklistHidden by remember { mutableStateOf(store.gettingStartedHidden()) }
+    LaunchedEffect(Unit) {
+        if (!store.onboardingFinished() && page == Page.RUNNER && resultOpenVersion == 0 &&
+            runner.phase !in listOf(RunPhase.RUNNING,RunPhase.PAUSED,RunPhase.FINISHED)) {
+            if (consent || plan.targets.isNotEmpty() || ownerUid != null) store.finishOnboarding()
+            else page = Page.ONBOARDING
+        }
+    }
     var joinedPublished by remember(ownerUid) { mutableStateOf<List<PublishedApp>?>(null) }
     var excludedJoined by remember(ownerUid) {
         mutableStateOf(ownerUid?.let(store::excludedJoinedApps).orEmpty())
@@ -351,6 +362,19 @@ internal fun SequmioApp(
         if (message.isEmpty()) page = Page.RUNNER
     }
     fun requestStart() = start()
+    fun finishOnboarding(destination: Page) {
+        store.finishOnboarding()
+        page = destination
+    }
+    val gettingStarted = GettingStartedState(
+        signedIn = ownerUid != null,
+        accessibility = consent && connected,
+        details = ownAppDraft.validateDetails().isEmpty(),
+        testCase = ownAppDraft.scenarioJson.isNotBlank() && runCatching {
+            ScenarioCodec.parseAll(ownAppDraft.scenarioJson,ownAppDraft.packageName)
+        }.isSuccess,
+        published = publishedOwned.isNotEmpty()
+    )
     val mainTabs = listOf(Page.RUNNER, Page.APP_LIST, Page.MY_APP, Page.HISTORY)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         if (page in mainTabs) {
@@ -367,6 +391,18 @@ internal fun SequmioApp(
                     tint = SeqColors.Primary
                 )
             }
+        }
+        if (page == Page.RUNNER && !active && !recorder.recording && !checklistHidden &&
+            !gettingStarted.complete && completion == null) {
+            SequmioGettingStarted(gettingStarted,
+                onSelect = { index ->
+                    when(index) {
+                        0 -> openSettings()
+                        1 -> openPermissions(Page.RUNNER)
+                        else -> page = Page.MY_APP
+                    }
+                },
+                onDismiss = { store.hideGettingStarted(true); checklistHidden = true })
         }
         if (page == Page.RUNNER && returnStatus == ResultReturnStatus.NOT_OBSERVED &&
             !returnHintDismissed && !active) {
@@ -388,6 +424,26 @@ internal fun SequmioApp(
         }
         Box(Modifier.weight(1f)) {
             when (page) {
+                Page.ONBOARDING -> SequmioOnboarding(
+                    step = onboardingStep, choice = onboardingChoice,
+                    account = account, consent = consent, accessibilityReady = connected,
+                    systemEnabled = systemAccessibilityEnabled, notificationsGranted = notificationsGranted,
+                    onStep = { onboardingStep = it },
+                    onChoice = { onboardingChoice = it },
+                    onPermissions = { openPermissions(Page.ONBOARDING) },
+                    onNotifications = requestNotificationPermission,
+                    onSkip = { finishOnboarding(onboardingReturn) },
+                    onFinish = {
+                        val destination = when(onboardingChoice) {
+                            "publish" -> Page.MY_APP
+                            "explore" -> Page.APP_LIST
+                            "permissions" -> Page.SETUP
+                            else -> onboardingReturn
+                        }
+                        if(destination == Page.SETUP) setupReturnPage = Page.RUNNER
+                        finishOnboarding(destination)
+                    }
+                )
                 Page.RUNNER -> Box(Modifier.fillMaxSize()) {
                     SeqRunnerAtmosphere(Modifier.matchParentSize())
                     SequmioHome(
@@ -635,7 +691,12 @@ internal fun SequmioApp(
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
                     onDisplaySettings = openDisplaySettings,
-                    onAbout = { page = Page.ABOUT }
+                    onAbout = { page = Page.ABOUT },
+                    onGettingStarted = {
+                        store.hideGettingStarted(false); checklistHidden = false
+                        onboardingStep = 0; onboardingChoice = "runner"
+                        onboardingReturn = Page.SETTINGS; page = Page.ONBOARDING
+                    }
                 )
                 Page.ABOUT -> {
                     androidx.activity.compose.BackHandler { page = Page.SETTINGS }
@@ -658,7 +719,8 @@ internal fun SequmioApp(
                     onNotifications = requestNotificationPermission,
                     onDisplaySettings = openDisplaySettings,
                     onPrivacy = openPrivacy,
-                    onStart = { start() }
+                    onStart = { if (setupReturnPage == Page.ONBOARDING) page = Page.ONBOARDING else start() },
+                    onboarding = setupReturnPage == Page.ONBOARDING
                 )
             }
         }
