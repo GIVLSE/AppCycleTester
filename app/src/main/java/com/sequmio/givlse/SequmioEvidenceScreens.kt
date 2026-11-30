@@ -4,6 +4,8 @@ import android.os.Build
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,29 +24,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun EvidenceSettingsDialog(account: SequmioAccount,onDismiss:()->Unit) {
+internal fun EvidenceSettingsDialog(account: SequmioAccount, onDismiss: () -> Unit,
+    onConsentChanged: (Boolean) -> Unit) {
     val ctx=LocalContext.current
     val uid=account.profile?.uid
     val store=remember { EvidenceStore(ctx) }
     val metadataEnabled=CloudUploadPrefs(ctx).enabled
-    val enabled=uid?.let(store::consent)==true
+    val canEnable = uid != null && account.configured && metadataEnabled && Build.VERSION.SDK_INT >= 34
+    var consentError by remember(uid) { mutableStateOf("") }
     AlertDialog(onDismissRequest=onDismiss,title={Text("Automatic Screenshot Evidence")},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("If enabled, Sequmio automatically captures the tested app's window when a required assertion fails during your test, and sends the image to the app's developer via Firebase. No review or confirmation is requested for individual screenshots. Images may contain personal or confidential information. Use only test accounts and non-sensitive data.")
                 Text("Only Android 14+; protected windows and detected editable/password fields are skipped. A private temporary upload queue is cleared after successful delivery or expiry (24 hours). No screenshots in your gallery or History.",fontSize=12.sp,color=SeqColors.Muted)
                 Text("Disable this setting or QA Reports to stop future screenshot uploads and clear pending images. Already shared images remain with the report until deleted.",fontSize=12.sp,color=SeqColors.Muted)
                 if(uid==null) Text("Sign in to enable automatic sharing.",color=SeqColors.Muted)
                 if(!metadataEnabled) Text("Enable QA Reports first.",color=SeqColors.Muted)
                 if(Build.VERSION.SDK_INT<34) Text("Window capture is unavailable on this Android version.",color=SeqColors.Muted)
+                if(consentError.isNotBlank()) Text(consentError,color=SeqColors.Error)
             }
-        },confirmButton={
-            if(uid!=null && enabled) SeqTextButton(onClick={store.setEnabled(uid,false);onDismiss()}) { Text("Disable automatic sharing") }
-            else if(uid!=null && metadataEnabled && Build.VERSION.SDK_INT>=34) SeqTextButton(onClick={
-                store.setEnabled(uid,true);onDismiss()
-            }) { Text("Agree and enable automatic sharing") }
-            else SeqTextButton(onClick=onDismiss) { Text("Close") }
-        },dismissButton={SeqTextButton(onClick=onDismiss){Text("Cancel")}})
+        }, confirmButton = {
+            if (canEnable && uid != null) SeqDialogButton(onClick = {
+                try {
+                    store.setEnabled(uid,true)
+                    if (store.consent(uid)) {
+                        onConsentChanged(true)
+                        onDismiss()
+                    } else consentError = "Could not save consent. Please retry."
+                } catch (_: Exception) { consentError = "Could not enable screenshot sharing. Check account and QA Reports." }
+            }) { Text("Agree") }
+            else SeqDialogButton(onClick = onDismiss) { Text("Close") }
+        }, dismissButton = {
+            if (canEnable) SeqDialogButton(secondary = true, onClick = onDismiss) { Text("Cancel") }
+        })
 }
 
 @Composable
@@ -76,8 +89,8 @@ internal fun QaSharedEvidence(account:SequmioAccount,reportId:String) {
                 bitmap?.let { Image(it.asImageBitmap(),contentDescription="Shared failure evidence",modifier=Modifier.fillMaxWidth().heightIn(max=420.dp)) }
                 if(message.isNotBlank()) Text(message,fontSize=12.sp)
             }
-        },confirmButton={SeqTextButton(onClick={open=false;bitmap=null}){Text("Close")}},
-        dismissButton={if(bitmap!=null) SeqTextButton(onClick={
+        },confirmButton={SeqDialogButton(onClick={open=false;bitmap=null}){Text("Close")}},
+        dismissButton={if(bitmap!=null) SeqDialogButton(destructive = true, onClick={
             scope.launch {
                 try { repository.remove(reportId);bitmap=null;message="Shared image removed." }
                 catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}

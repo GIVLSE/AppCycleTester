@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -184,5 +186,34 @@ internal fun SequmioMark(size: Dp = 76.dp, modifier: Modifier = Modifier) {
             close()
         }
         drawPath(arrow, SeqColors.Sky)
+    }
+}
+
+/** Shared action style for confirmation dialogs. Narrow screens may wrap the action row. */
+@Composable
+internal fun SeqDialogButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    secondary: Boolean = false,
+    destructive: Boolean = false,
+    content: @Composable RowScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    val sized = modifier.heightIn(min = 48.dp)
+    if (secondary || destructive) {
+        val tint = if (destructive) SeqColors.Error else SeqColors.Muted
+        OutlinedButton(onClick = onClick, modifier = sized, enabled = enabled, shape = shape,
+            border = BorderStroke(1.dp, tint.copy(alpha = if (enabled) .65f else .22f)),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = tint.copy(alpha = .10f), contentColor = tint,
+                disabledContentColor = SeqColors.Muted.copy(alpha = .65f)),
+            contentPadding = padding, content = content)
+    } else {
+        Button(onClick = onClick, modifier = sized, enabled = enabled, shape = shape,
+            colors = ButtonDefaults.buttonColors(containerColor = SeqColors.PrimaryAction,
+                contentColor = Color.White, disabledContainerColor = SeqColors.CardRaised,
+                disabledContentColor = SeqColors.Muted), contentPadding = padding, content = content)
     }
 }

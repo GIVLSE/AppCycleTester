@@ -232,12 +232,12 @@ internal fun SequmioAccessSetup(
             confirmButton = {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!consent) {
-                        SeqGlassButton("Cancel", SeqColors.Muted, onClick = { showConsent = false },
-                            modifier = Modifier.weight(1f))
-                        SeqPrimaryButton("Agree", onClick = { onConsent(); showConsent = false },
-                            modifier = Modifier.weight(1f))
-                    } else SeqPrimaryButton("Close", onClick = { showConsent = false },
-                        modifier = Modifier.fillMaxWidth())
+                        SeqDialogButton(secondary = true, onClick = { showConsent = false },
+                            modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        SeqDialogButton(onClick = { onConsent(); showConsent = false },
+                            modifier = Modifier.weight(1f)) { Text("Agree") }
+                    } else SeqDialogButton(onClick = { showConsent = false },
+                        modifier = Modifier.fillMaxWidth()) { Text("Close") }
                 }
             })
     }

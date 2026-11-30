@@ -236,20 +236,20 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
         confirmButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                SeqGlassButton("Cancel", SeqColors.Muted, onClick = { terms = false },
-                    modifier = Modifier.weight(1f))
-                SeqPrimaryButton("Agree", onClick = {
+                SeqDialogButton(secondary = true, onClick = { terms = false },
+                    modifier = Modifier.weight(1f)) { Text("Cancel") }
+                SeqDialogButton(onClick = {
                     prefs.edit().putBoolean(uid, true).apply()
                     terms = false
                     postComment()
-                }, modifier = Modifier.weight(1f), enabled = !busy)
+                }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Agree") }
             }
         })
     report?.let { (c, kind) ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text("Report " + kind) },
             text = { OutlinedTextField(value = reason, onValueChange = { if (it.length <= 500) reason = it },
                 label = { Text("Reason") }) },
-            confirmButton = { TextButton(enabled = reason.isNotBlank() && !busy, onClick = {
+            confirmButton = { SeqDialogButton(enabled = reason.isNotBlank() && !busy, onClick = {
                 val why = reason.trim()
                 report = null
                 perform {
@@ -259,12 +259,12 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                     android.widget.Toast.makeText(context, "Report submitted", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }) { Text("Submit") } },
-            dismissButton = { TextButton(onClick = { report = null }) { Text("Cancel") } })
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { report = null }) { Text("Cancel") } })
     }
     remove?.let { c ->
         AlertDialog(onDismissRequest = { remove = null }, title = { Text("Delete comment?") },
-            confirmButton = { TextButton(onClick = { remove = null; perform { comments.document(c.id).delete().await() } }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } })
+            confirmButton = { SeqDialogButton(destructive = true, onClick = { remove = null; perform { comments.document(c.id).delete().await() } }) { Text("Delete") } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { remove = null }) { Text("Cancel") } })
     }
     if (manageBlocks) AlertDialog(onDismissRequest = { manageBlocks = false }, title = { Text("Blocked users") },
         text = { Column(Modifier.heightIn(max = 300.dp)) {
@@ -275,5 +275,5 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                     TextButton(onClick = { perform { blocks.document(id).delete().await(); blocked = blocked - id } }, enabled = !busy) { Text("Unblock") }
                 }
             }
-        } }, confirmButton = { TextButton(onClick = { manageBlocks = false }) { Text("Done") } })
+        } }, confirmButton = { SeqDialogButton(onClick = { manageBlocks = false }) { Text("Done") } })
 }

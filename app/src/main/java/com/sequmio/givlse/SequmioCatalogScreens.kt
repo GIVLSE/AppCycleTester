@@ -531,7 +531,7 @@ internal fun SequmioCommunityCatalog(
                             "You must manually leave the Google Group and opt out of Google Play testing. " +
                             "Sequmio cannot do this for you.") },
                         confirmButton = {
-                            TextButton(onClick = {
+                            SeqDialogButton(destructive = true, onClick = {
                                 savePending(app.packageName, null)
                                 cancelJoin = false
                                 selected = null
@@ -539,7 +539,7 @@ internal fun SequmioCommunityCatalog(
                             }) { Text("Cancel join", color = SeqColors.Error) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { cancelJoin = false }) { Text("Keep joining") }
+                            SeqDialogButton(secondary = true, onClick = { cancelJoin = false }) { Text("Keep joining") }
                         }
                     )
                 }
@@ -673,7 +673,7 @@ internal fun SequmioDeveloperApp(
                             Text("New app")
                         }
                     }
-                }, confirmButton = { TextButton(onClick = { appPicker = false }) { Text("Close") } })
+                }, confirmButton = { SeqDialogButton(onClick = { appPicker = false }) { Text("Close") } })
         }
         if (profile != null && hasDeviceDraft) {
             SeqGlassButton("Import previous device draft", SeqColors.Sky,
@@ -683,11 +683,11 @@ internal fun SequmioDeveloperApp(
         if (importConfirm) AlertDialog(onDismissRequest = { importConfirm = false },
             title = { Text("Import local draft?") },
             text = { Text("This device contains an older draft without a linked account. Import it into your current account only if it belongs to you. Existing drafts will not be replaced.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { SeqDialogButton(onClick = {
                 importConfirm = false
                 if (!onImportDeviceDraft()) notice = "Import failed: an account draft already exists or no device draft is available."
             }) { Text("Import") } },
-            dismissButton = { TextButton(onClick = { importConfirm = false }) { Text("Cancel") } })
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { importConfirm = false }) { Text("Cancel") } })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (readyToPublish) "Ready to publish" else "Not ready to publish",
@@ -904,7 +904,7 @@ internal fun SequmioDeveloperApp(
                     }
                     errors.forEach { Text("• " + it, color = SeqColors.Muted, fontSize = 12.sp) }
                 }
-            }, confirmButton = { TextButton(onClick = { requirementsOpen = false }) { Text("Close") } })
+            }, confirmButton = { SeqDialogButton(onClick = { requirementsOpen = false }) { Text("Close") } })
     }
     if (detailErrors.isNotEmpty()) {
         AlertDialog(onDismissRequest = { detailErrors = emptyList() },
@@ -913,14 +913,14 @@ internal fun SequmioDeveloperApp(
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 detailErrors.forEach { Text("• " + it, color = SeqColors.Error, fontSize = 13.sp) }
             } }, confirmButton = {
-                TextButton(onClick = { detailErrors = emptyList() }) { Text("OK") }
+                SeqDialogButton(onClick = { detailErrors = emptyList() }) { Text("OK") }
             })
     }
     if (unpublishConfirm) {
         AlertDialog(onDismissRequest = { unpublishConfirm = false },
             title = { Text("Unpublish app?") },
             text = { Text("Your app will be hidden from Community. Existing QA reports and local test cases are retained.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { SeqDialogButton(destructive = true, onClick = {
                 unpublishConfirm = false
                 scope.launch {
                     busy = true
@@ -935,21 +935,21 @@ internal fun SequmioDeveloperApp(
                     } finally { busy = false }
                 }
             }) { Text("Unpublish", color = SeqColors.Error) } },
-            dismissButton = { TextButton(onClick = { unpublishConfirm = false }) { Text("Cancel") } })
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { unpublishConfirm = false }) { Text("Cancel") } })
     }
     if (deleteCase in cases.indices) {
         val index = deleteCase
         AlertDialog(onDismissRequest = { deleteCase = -1 },
             title = { Text("Delete test case?") },
             text = { Text("This removes the selected case from your local draft.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { SeqDialogButton(destructive = true, onClick = {
                 val remaining = cases.filterIndexed { i, _ -> i != index }
                 form = form.copy(scenarioJson = if (remaining.isEmpty()) "" else ScenarioCodec.compose(remaining))
                 onSave(form)
                 deleteCase = -1
                 notice = "Test case deleted."
             }) { Text("Delete", color = SeqColors.Error) } },
-            dismissButton = { TextButton(onClick = { deleteCase = -1 }) { Text("Cancel") } })
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteCase = -1 }) { Text("Cancel") } })
     }
 }
 

@@ -244,7 +244,6 @@ internal fun SequmioSettings(
     account: SequmioAccount,
     onBack: () -> Unit,
     onPermissions: () -> Unit,
-    onDisplaySettings: () -> Unit,
     onAbout: () -> Unit,
     onGettingStarted: () -> Unit
 ) {
@@ -265,10 +264,21 @@ internal fun SequmioSettings(
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
-    var showEvidence by remember { mutableStateOf(false) }
+    var showEvidence by remember(profile?.uid) { mutableStateOf(false) }
+    val evidenceStore = remember(context) { com.sequmio.givlse.data.EvidenceStore(context) }
+    var evidenceConsent by remember(profile?.uid) { mutableStateOf(profile?.uid?.let(evidenceStore::consent) == true) }
     val canShare = profile != null && account.configured
+    val evidenceEnabled = evidenceConsent && shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34
+    fun changeEvidence(desired: Boolean) {
+        if (desired) showEvidence = true
+        else {
+            profile?.uid?.let { evidenceStore.setEnabled(it, false) }
+            evidenceConsent = false
+        }
+    }
     LaunchedEffect(profile?.uid) {
         shareResults = uploadPrefs.enabled
+        evidenceConsent = profile?.uid?.let(evidenceStore::consent) == true
         if (profile != null) account.refreshDailyDigest()
     }
     fun changeSharing(desired: Boolean) {
@@ -276,7 +286,8 @@ internal fun SequmioSettings(
         if (desired) { autoEvidenceOptIn = false; confirmSharing = true } else {
             shareResults = false
             uploadPrefs.enabled = false
-            profile?.uid?.let { com.sequmio.givlse.data.EvidenceStore(context).setEnabled(it,false) }
+            profile?.uid?.let { evidenceStore.setEnabled(it,false) }
+            evidenceConsent = false
         }
     }
     Column(
@@ -371,13 +382,11 @@ internal fun SequmioSettings(
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Image, "Screenshot Evidence",
                 "Optional automatic failure screenshots",
-                onClick = { showEvidence = true })
+                onClick = { changeEvidence(!evidenceEnabled) },
+                trailing = { Switch(checked = evidenceEnabled, onCheckedChange = { changeEvidence(it) }) })
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.VerifiedUser, "Permissions & Accessibility",
                 "Required for recording and automation", onClick = onPermissions)
-            SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Timer, "Android screen timeout",
-                "Configure screen timeout for test runs", onClick = onDisplaySettings)
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
                 onClick = { showSupport = true })
@@ -389,12 +398,14 @@ internal fun SequmioSettings(
                 onClick = onAbout)
         }
     }
-    if (showEvidence) EvidenceSettingsDialog(account, onDismiss = { showEvidence = false })
+    if (showEvidence) EvidenceSettingsDialog(account,
+        onDismiss = { showEvidence = false },
+        onConsentChanged = { evidenceConsent = it })
     if (showSupport) {
         AlertDialog(onDismissRequest = { showSupport = false },
             title = { Text("Support") },
             text = { Text("Coming soon") },
-            confirmButton = { TextButton(onClick = { showSupport = false }) { Text("Close") } })
+            confirmButton = { SeqDialogButton(onClick = { showSupport = false }) { Text("Close") } })
     }
     if (showReports) {
         AlertDialog(onDismissRequest = { showReports = false },
@@ -425,7 +436,7 @@ internal fun SequmioSettings(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showReports = false }) { Text("Close") } })
+            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text("Close") } })
     }
     if (confirmSharing) {
         AlertDialog(
@@ -447,21 +458,22 @@ internal fun SequmioSettings(
                 }
             },
             confirmButton = {
-                SeqTextButton(onClick = {
+                SeqDialogButton(onClick = {
                     val uid = profile?.uid
                     if(uid == null || !uploadPrefs.setFor(uid,true)) {
                         confirmSharing = false
-                        return@SeqTextButton
+                        return@SeqDialogButton
                     }
                     if(autoEvidenceOptIn && android.os.Build.VERSION.SDK_INT>=34) profile?.uid?.let {
-                        com.sequmio.givlse.data.EvidenceStore(context).setEnabled(it,true)
+                        evidenceStore.setEnabled(it,true)
+                        evidenceConsent = evidenceStore.consent(it)
                     }
                     shareResults = true
                     confirmSharing = false
                 }) { Text("Enable sharing") }
             },
             dismissButton = {
-                SeqTextButton(onClick = { confirmSharing = false }) {
+                SeqDialogButton(secondary = true, onClick = { confirmSharing = false }) {
                     Text("Cancel")
                 }
             }
@@ -478,7 +490,7 @@ internal fun SequmioSettings(
                 "profile and joined test memberships. It does not delete the " +
                 "Google account itself. Local test plans remain on this device.") },
             confirmButton = {
-                SeqTextButton(onClick = {
+                SeqDialogButton(destructive = true, onClick = {
                     confirmDeletion = false
                     scope.launch { account.deleteAccount() }
                 }, enabled = !account.busy) {
@@ -486,7 +498,7 @@ internal fun SequmioSettings(
                 }
             },
             dismissButton = {
-                SeqTextButton(onClick = { confirmDeletion = false }) { Text("Cancel") }
+                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text("Cancel") }
             }
         )
     }

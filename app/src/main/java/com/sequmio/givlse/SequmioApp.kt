@@ -705,7 +705,6 @@ internal fun SequmioApp(
                     account = account,
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
-                    onDisplaySettings = openDisplaySettings,
                     onAbout = { page = Page.ABOUT },
                     onGettingStarted = {
                         store.hideGettingStarted(false); checklistHidden = false

@@ -162,13 +162,13 @@ internal fun SequmioDurationDialog(
                 }
             }
         },
-        confirmButton = { SeqTextButton(
+        confirmButton = { SeqDialogButton(
             enabled = mode == ExecutionMode.FIXED_DURATION ||
                 (selectedKeys.isNotEmpty() && (auto || timeout != null && timeout in 1..14430)),
             onClick = { onSave(target.copy(durationSeconds = seconds, executionMode = mode,
                 scenarioTimeoutSeconds = if (auto) 0 else timeout?.coerceIn(1, 14430) ?: 0,
                 selectedCaseKeys = if (selectedKeys == allKeys.toSet()) null else allKeys.filter { it in selectedKeys })) }
         ) { Text("Save") } },
-        dismissButton = { SeqTextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { SeqDialogButton(secondary = true, onClick = onDismiss) { Text("Cancel") } }
     )
 }
