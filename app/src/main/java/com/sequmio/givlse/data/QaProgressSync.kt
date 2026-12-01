@@ -67,6 +67,8 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                 if (pull) {
                     val cloud = collection.get(Source.SERVER).await().documents
                     requireCurrent()
+                    val remotePackages = cloud.map { it.id }.toSet()
+                    for (pkg in store.allDays(uid).keys - remotePackages) store.acknowledge(uid,pkg,emptyList())
                     for (doc in cloud) {
                         if (!validPackage(doc.id)) continue
                         val days = readDays(doc.get("days"))

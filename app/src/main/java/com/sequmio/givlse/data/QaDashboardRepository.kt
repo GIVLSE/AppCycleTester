@@ -2,6 +2,8 @@ package com.sequmio.givlse.data
 
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.Query
 import com.google.firebase.Timestamp
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,7 +29,8 @@ data class QaDigest(
     val testers: Int, val emailed: Boolean
 )
 data class QaDashboardData(val runs: List<QaRun>, val digests: List<QaDigest>,
-    val joined: Long? = null, val publishedCases: List<QaCaseKey>? = null, val limited: Boolean = false) {
+    val joined: Long? = null, val publishedCases: List<QaCaseKey>? = null, val limited: Boolean = false,
+    val nextCursor: DocumentSnapshot? = null, val digestsAvailable: Boolean = false) {
     val total: Int get() = runs.size
     val pass: Int get() = runs.count { it.status == "PASS" }
     val fail: Int get() = runs.count { it.status == "FAIL" }
@@ -42,19 +45,28 @@ data class QaDashboardData(val runs: List<QaRun>, val digests: List<QaDigest>,
  */
 class QaDashboardRepository(private val account: SequmioAccount) {
     /** Exact joined count for this app; no tester identities are downloaded. */
-    suspend fun joinedCount(appId: String): Long {
+    suspend fun joinedCount(appId: String, force: Boolean = false): Long {
         val db = requireNotNull(account.cloudStore()) { "Cloud backend unavailable" }
-        requireNotNull(account.profile?.uid) { "Sign in first" }
-        return db.collection("memberships").whereEqualTo("packageName", appId)
+        val uid = requireNotNull(account.profile?.uid) { "Sign in first" }
+        val key = "joined-count:" + appId
+        if (!force) CloudReadCache.get<Long>(uid, key)?.let { return it }
+        val token = CloudReadCache.token()
+        val result = db.collection("memberships").whereEqualTo("packageName", appId)
             .whereEqualTo("selfConfirmed", true).count().get(AggregateSource.SERVER).await().count
+        require(account.profile?.uid == uid) { "Account changed" }
+        CloudReadCache.put(uid,key,result,token)
+        return result
     }
 
     /** One session per tester/runId, not one row per uploaded test case. */
-    suspend fun today(appId: String): QaTodaySummary {
+    suspend fun today(appId: String, force: Boolean = false): QaTodaySummary {
         val uid = requireNotNull(account.profile?.uid) { "Sign in first" }
         val db = requireNotNull(account.cloudStore()) { "Cloud backend unavailable" }
         val zone = ZoneId.systemDefault()
         val day = LocalDate.now(zone)
+        val key = "today:" + appId + ":" + day
+        if (!force) CloudReadCache.get<QaTodaySummary>(uid,key)?.let { return it }
+        val token = CloudReadCache.token()
         val start = Timestamp(Date.from(day.atStartOfDay(zone).toInstant()))
         val end = Timestamp(Date.from(day.plusDays(1).atStartOfDay(zone).toInstant()))
         val docs = db.collection("testRuns").whereEqualTo("ownerUid", uid)
@@ -66,26 +78,35 @@ class QaDashboardRepository(private val account: SequmioAccount) {
             if (tester.isBlank() || tester == uid || run.isBlank()) null
             else QaPreviewCase(tester, run, doc.getString("status").orEmpty())
         }
-        return QaTodaySummary.fromCases(cases)
+        require(account.profile?.uid == uid) { "Account changed" }
+        val result = QaTodaySummary.fromCases(cases)
+        CloudReadCache.put(uid,key,result,token)
+        return result
     }
 
-    suspend fun load(appId: String, days: Int = 7): QaDashboardData {
+    suspend fun load(appId: String, days: Int = 7, previous: QaDashboardData? = null,
+        force: Boolean = false): QaDashboardData {
         val uid = requireNotNull(account.profile?.uid) { "Sign in first" }
         val db = requireNotNull(account.cloudStore()) { "Cloud backend unavailable" }
         require(days in listOf(0, 1, 7, 30))
         val zone = java.time.ZoneOffset.UTC
         val today = LocalDate.now(zone)
+        val key = "dashboard:" + appId + ":" + days + ":" + today
+        if (previous == null && !force) CloudReadCache.get<QaDashboardData>(uid,key)?.let { return it }
+        val token = CloudReadCache.token()
         val end = Timestamp(Date.from(today.plusDays(1).atStartOfDay(zone).toInstant()))
         // Use the existing ascending owner/app/time index; never mix other apps.
         val base = db.collection("testRuns").whereEqualTo("ownerUid", uid)
             .whereEqualTo("appId", appId).whereLessThan("endedAt", end)
         val query = if (days == 0) base else base.whereGreaterThanOrEqualTo("endedAt",
             Timestamp(Date.from(today.minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant())))
-        // Ascending query uses the existing production index; bounded oldest
-        // window when capped, explicitly marked incomplete in the UI.
-        val runDocs = query.orderBy("endedAt").limit(2001).get(Source.SERVER).await().documents
-        val reports = emptyList<com.google.firebase.firestore.DocumentSnapshot>()
-        val runs = runDocs.take(2000).map { doc ->
+        val ordered = query.orderBy("endedAt", Query.Direction.DESCENDING)
+        val cursor = previous?.nextCursor
+        require(previous == null || cursor != null) { "No more reports" }
+        val page = (if (cursor == null) ordered else ordered.startAfter(cursor))
+            .limit(101).get(Source.SERVER).await().documents
+        val runDocs = page.take(100)
+        val runs = runDocs.map { doc ->
             val steps = (doc.get("stepResults") as? List<*>).orEmpty()
                 .mapNotNull { row ->
                     val item = row as? Map<*, *> ?: return@mapNotNull null
@@ -117,7 +138,18 @@ class QaDashboardRepository(private val account: SequmioAccount) {
                 doc.getTimestamp("startedAt")?.toDate()?.time ?: 0L
             )
         }.sortedByDescending { it.endedAt }
-        val digests = reports.filter { it.getString("appId") == appId }.map { d ->
+        suspend fun <T> optional(block: suspend () -> T): T? = try { block() }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { null }
+        val reports = if (previous != null) null else optional {
+            val daily = db.collection("dailyReports").whereEqualTo("ownerUid",uid)
+                .whereEqualTo("appId",appId)
+            val bounded = if (days == 0) daily else daily.whereGreaterThanOrEqualTo(
+                "dayUtc", today.minusDays(days.toLong()-1).toString())
+            bounded.orderBy("dayUtc", Query.Direction.DESCENDING).limit(90)
+                .get(Source.SERVER).await().documents
+        }
+        val digests = previous?.digests ?: reports.orEmpty().map { d ->
             QaDigest(
                 d.getString("dayUtc") ?: "",
                 d.getLong("total")?.toInt() ?: 0,
@@ -130,11 +162,8 @@ class QaDashboardRepository(private val account: SequmioAccount) {
                 d.getBoolean("emailSent") == true
             )
         }.sortedByDescending { it.day }
-        suspend fun <T> optional(block: suspend () -> T): T? = try { block() }
-            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (_: Exception) { null }
-        val joined = optional { joinedCount(appId) }
-        val publishedCases = optional {
+        val joined = if (previous != null) previous.joined else optional { joinedCount(appId,force) }
+        val publishedCases = if (previous != null) previous.publishedCases else optional {
             val app = CommunityRepository(account).myPublishedApp(appId)
             require(app != null && app.status == "published")
             ScenarioCodec.parseAll(app.scenarioJson, appId).map {
@@ -142,6 +171,11 @@ class QaDashboardRepository(private val account: SequmioAccount) {
             }
         }
         require(account.profile?.uid == uid) { "Account changed" }
-        return QaDashboardData(runs, digests, joined, publishedCases, runDocs.size > 2000)
+        val result = QaDashboardData(
+            (previous?.runs.orEmpty() + runs).distinctBy { it.id }.sortedByDescending { it.endedAt },
+            digests, joined, publishedCases, page.size > 100,
+            runDocs.lastOrNull()?.takeIf { page.size > 100 }, previous?.digestsAvailable ?: (reports != null))
+        if (previous == null) CloudReadCache.put(uid,key,result,token)
+        return result
     }
 }

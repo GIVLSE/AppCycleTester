@@ -657,8 +657,8 @@ internal fun SequmioDeveloperApp(
                 try { fetch() } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { null }
             supervisorScope {
-                val count = async { fetchMetric { dashboardRepo.joinedCount(form.packageName) } }
-                val today = async { fetchMetric { dashboardRepo.today(form.packageName) } }
+                val count = async { fetchMetric { dashboardRepo.joinedCount(form.packageName, force = previewRefresh > 0) } }
+                val today = async { fetchMetric { dashboardRepo.today(form.packageName, force = previewRefresh > 0) } }
                 joinedCount = count.await()
                 preview = today.await()
                 previewError = joinedCount == null || preview == null

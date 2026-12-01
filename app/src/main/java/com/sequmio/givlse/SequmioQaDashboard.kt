@@ -38,6 +38,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     val repository = remember(account) { QaDashboardRepository(account) }
     var data by remember(appId, uid) { mutableStateOf<QaDashboardData?>(null) }
     var loading by remember(appId, uid) { mutableStateOf(false) }
+    var loadingMore by remember(appId,uid) { mutableStateOf(false) }
     var error by remember(appId, uid) { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var days by remember(appId, uid) { mutableIntStateOf(7) }
@@ -87,7 +88,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
         loading = true
         error = ""
         data = null
-        try { data = repository.load(appId, days) }
+        try { data = repository.load(appId, days, force = refresh > 0) }
         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (exception: Exception) { error = exception.message?.take(180) ?: exception.javaClass.simpleName }
         finally { loading = false }
@@ -159,7 +160,24 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text("Dashboard unavailable: " + error, color = SeqColors.Error, fontSize = 12.sp)
         if (data == null) return@Column
-        if (data?.limited == true) Text("Partial data: first 2,000 case reports in this UTC period. Narrow the date range.", color = QaOther, fontSize = 11.sp)
+        if (data?.limited == true) {
+            Text("Partial data: ${all.size} case reports loaded. Filters, totals and exports cover loaded reports only.", color = QaOther, fontSize = 11.sp)
+            if (selected == null && detail == null) SeqTextButton(onClick = {
+                val snapshot = data ?: return@SeqTextButton
+                val period = days
+                scope.launch {
+                    loadingMore = true
+                    error = ""
+                    try {
+                        val next = repository.load(appId, period, previous = snapshot)
+                        if (data === snapshot && account.profile?.uid == uid) data = next
+                    } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                    catch (exception: Exception) {
+                        if (data === snapshot) error = "Load more failed: " + exception.javaClass.simpleName
+                    } finally { loadingMore = false }
+                }
+            }, enabled = !loading && !loadingMore) { Text(if (loadingMore) "Loading reports…" else "Load 100 more case reports") }
+        }
         if (selected != null) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -208,6 +226,22 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
             }
         } else when(tab) {
             DashboardTab.Overview -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    QaPanel {
+                        Text("Daily summaries (UTC)", fontWeight = FontWeight.Bold)
+                        Text("All submitted cases, including developer tests; independent of the detailed-report filters. Up to 90 most recent daily summaries.",
+                            color = SeqColors.Muted, fontSize = 11.sp)
+                        val summaries = data?.digests.orEmpty()
+                        if (summaries.isEmpty()) Text(
+                            if (data?.digestsAvailable == true) "No generated daily summaries in this period."
+                            else "Daily summaries unavailable.", color = SeqColors.Muted, fontSize = 12.sp)
+                        summaries.take(7).forEach { digest ->
+                            Text("${digest.day} · ${digest.total} cases · ${digest.pass} PASS · ${digest.fail} FAIL",
+                                fontSize = 12.sp, color = SeqColors.Muted)
+                        }
+                        if (summaries.size > 7) Text("${summaries.size} daily summaries loaded", color = SeqColors.Muted, fontSize = 11.sp)
+                    }
+                }
                 item {
                     val coverage = QaAnalytics.coverage(rows, data?.publishedCases?.filter { suite == "All suites" || it.suite == suite })
                     val active = rows.map { it.testerUid }.filter { it.isNotBlank() && it != uid }.distinct().size
