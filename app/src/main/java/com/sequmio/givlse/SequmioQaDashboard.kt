@@ -40,6 +40,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     var loading by remember(appId, uid) { mutableStateOf(false) }
     var loadingMore by remember(appId,uid) { mutableStateOf(false) }
     var showAllSummaries by remember(appId,uid) { mutableStateOf(false) }
+    var loadingDigests by remember(appId,uid) { mutableStateOf(false) }
     var error by remember(appId, uid) { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var days by remember(appId, uid) { mutableIntStateOf(7) }
@@ -177,7 +178,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         if (data === snapshot) error = "Load more failed: " + exception.javaClass.simpleName
                     } finally { loadingMore = false }
                 }
-            }, enabled = !loading && !loadingMore) { Text(if (loadingMore) "Loading reports…" else "Load 100 more case reports") }
+            }, enabled = !loading && !loadingMore && !loadingDigests) { Text(if (loadingMore) "Loading reports…" else "Load 100 more case reports") }
         }
         if (selected != null) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,7 +231,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 item {
                     QaPanel {
                         Text("Daily summaries (UTC)", fontWeight = FontWeight.Bold)
-                        Text("All submitted cases, including developer tests; independent of the detailed-report filters. Up to 90 most recent daily summaries.",
+                        Text("All submitted cases, including developer tests; independent of the detailed-report filters. Load older daily summaries separately.",
                             color = SeqColors.Muted, fontSize = 11.sp)
                         val summaries = data?.digests.orEmpty()
                         if (summaries.isEmpty()) Text(
@@ -242,6 +243,25 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         }
                         if (summaries.size > 7) SeqTextButton(onClick = { showAllSummaries = !showAllSummaries }) {
                             Text(if (showAllSummaries) "Show recent 7 days" else "Show all ${summaries.size} loaded summaries")
+                        }
+                        if (data?.digestCursor != null) SeqTextButton(onClick = {
+                            val snapshot = data ?: return@SeqTextButton
+                            val period = days
+                            scope.launch {
+                                loadingDigests = true
+                                try {
+                                    val next = repository.loadMoreDigests(appId,period,snapshot)
+                                    if (data === snapshot && account.profile?.uid == uid) {
+                                        data = next
+                                        showAllSummaries = true
+                                    }
+                                } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                                catch (error: Exception) {
+                                    if (data === snapshot) Toast.makeText(ctx,"Could not load daily summaries: " + error.javaClass.simpleName,Toast.LENGTH_SHORT).show()
+                                } finally { loadingDigests = false }
+                            }
+                        },enabled = !loading && !loadingMore && !loadingDigests) {
+                            Text(if (loadingDigests) "Loading summaries…" else "Load 30 older daily summaries")
                         }
                     }
                 }
