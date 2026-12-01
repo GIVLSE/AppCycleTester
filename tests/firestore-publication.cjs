@@ -109,6 +109,41 @@ async function main() {
     });
     const firebase = require("firebase/compat/app");
     require("firebase/compat/firestore");
+    const fresh = new Date();
+    const expired = new Date(fresh.getTime()-91*86400000);
+    const run = (at,id) => ({
+      ownerUid:"developer",testerUid:"other",appId:pkg,runId:id,sessionStatus:"FINISHED",status:"PASS",
+      startedAt:at,endedAt:at,stepResults:[],androidApi:34,appVersion:"1.0",scenarioName:"Smoke",elapsedSeconds:0
+    });
+    await check("SPARK-01 current report accepted and immutable retry allowed", async () => {
+      const ref=other.doc("testRuns/current-spark-case");
+      const value=run(fresh,"fresh");
+      await assertSucceeds(ref.set(value));
+      await assertSucceeds(ref.set(value));
+    });
+    await check("SPARK-02 expired report creation denied", () =>
+      assertFails(other.doc("testRuns/expired-spark-case").set(run(expired,"expired"))));
+    await check("SPARK-03 owner may page descending reports, stranger denied", async () => {
+      const reports = db => db.collection("testRuns").where("ownerUid","==","developer")
+        .where("appId","==",pkg).where("endedAt","<",new Date(Date.now()+86400000)).orderBy("endedAt","desc").limit(100);
+      assert.equal((await assertSucceeds(reports(dev).get())).size,1);
+      await assertFails(reports(stranger).get());
+    });
+    await env.withSecurityRulesDisabled(async context => {
+      await context.firestore().doc("dailyReports/spark-fixture").set({ownerUid:"developer",appId:pkg,dayUtc:"2026-11-30",total:1});
+      await context.firestore().doc("sparkMaintenanceDays/spark-fixture").set({caseCount:1});
+    });
+    await check("SPARK-04 daily summary owner only", async () => {
+      const summaries = db => db.collection("dailyReports").where("ownerUid","==","developer")
+        .where("appId","==",pkg).orderBy("dayUtc","desc").limit(30);
+      assert.equal((await assertSucceeds(summaries(dev).get())).size,1);
+      await assertFails(summaries(other).get());
+      await assertFails(dev.doc("dailyReports/spark-fixture").update({total:999}));
+    });
+    await check("SPARK-05 retention marker admin-only", async () => {
+      await assertFails(dev.doc("sparkMaintenanceDays/spark-fixture").get());
+      await assertFails(dev.doc("sparkMaintenanceDays/fake").set({caseCount:0}));
+    });
     const evidence = (reportId, changes={}) => ({
       reportId, appId:pkg, ownerUid:"developer", testerUid:"other", stepIndex:1,
       createdAt:firebase.firestore.FieldValue.serverTimestamp(), imageBase64:"/9j/2Q==", ...changes

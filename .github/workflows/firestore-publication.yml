@@ -5,11 +5,17 @@ on:
     paths:
       - firestore.rules
       - tests/firestore-publication.cjs
+      - tests/spark-maintenance-emulator.cjs
+      - functions/spark-*.cjs
+      - firestore.indexes.json
       - .github/workflows/firestore-publication.yml
   pull_request:
     paths:
       - firestore.rules
       - tests/firestore-publication.cjs
+      - tests/spark-maintenance-emulator.cjs
+      - functions/spark-*.cjs
+      - firestore.indexes.json
       - .github/workflows/firestore-publication.yml
   workflow_dispatch:
 permissions:
@@ -30,9 +36,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sequmio-rules"
-          cp firestore.rules tests/firestore-publication.cjs "$RUNNER_TEMP/sequmio-rules/"
+          cp firestore.rules tests/firestore-publication.cjs tests/spark-maintenance-emulator.cjs functions/spark-maintenance.cjs functions/spark-retention.cjs "$RUNNER_TEMP/sequmio-rules/"
           cd "$RUNNER_TEMP/sequmio-rules"
           npm init -y
-          npm install --save-dev firebase-tools @firebase/rules-unit-testing firebase
+          npm install --save-dev firebase-tools @firebase/rules-unit-testing firebase firebase-admin
           printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8085},"ui":{"enabled":false}}}' > firebase.json
-          npx firebase emulators:exec --only firestore --project demo-sequmio "node firestore-publication.cjs"
+          npx firebase emulators:exec --only firestore --project demo-sequmio "node firestore-publication.cjs && node spark-maintenance-emulator.cjs"
