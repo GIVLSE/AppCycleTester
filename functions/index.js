@@ -132,7 +132,7 @@ exports.dailyQaSummary = onSchedule({
     const previous = await doc.get();
     const payload = {
       ...digest,
-      createdAt: previous.exists ? previous.get("createdAt") : Timestamp.now(),
+      createdAt: (previous.exists && previous.get("createdAt")) || Timestamp.now(),
       generatedAt: Timestamp.now(),
       emailSent: previous.exists ? previous.get("emailSent") === true : false,
     };
