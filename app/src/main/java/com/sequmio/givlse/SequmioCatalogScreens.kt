@@ -60,8 +60,10 @@ internal fun SequmioCommunityCatalog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember(account) { CommunityRepository(account) }
-    var published by remember { mutableStateOf<List<PublishedApp>>(emptyList()) }
     val uid = account.profile?.uid
+    var published by remember(uid) { mutableStateOf<List<PublishedApp>>(emptyList()) }
+    var nextCursor by remember(uid) { mutableStateOf<String?>(null) }
+    var handledRefresh by remember(uid) { mutableIntStateOf(0) }
     val reports = remember { com.sequmio.givlse.data.CloudUploadPrefs(context) }
     var askReports by remember(uid) { mutableStateOf(false) }
     val joinStore = remember(context, uid) { uid?.let { PendingJoinStore(context, it) } }
@@ -92,32 +94,38 @@ internal fun SequmioCommunityCatalog(
         if (!busy) { selected = null; notice = "" }
     }
 
-    LaunchedEffect(account.profile?.uid, refresh, refreshToken) {
+    LaunchedEffect(uid, refresh) {
         if (!account.configured) {
             notice = "Community catalog is unavailable until Firebase is configured."
             published = emptyList()
         } else {
             busy = true
             try {
-                val catalog = repo.published()
-                val memberList = if (account.profile != null)
-                    repo.joined().filter { it.selfConfirmed } else emptyList()
+                val force = handledRefresh != refresh
+                if (force) com.sequmio.givlse.data.CloudReadCache.invalidate(uid.orEmpty())
+                val page = repo.publishedPage(force = force)
+                val catalog = page.apps
+                val memberList = if (uid != null)
+                    repo.joined(force).filter { it.selfConfirmed } else emptyList()
+                require(account.profile?.uid == uid) { "Account changed" }
                 joined = memberList.map { it.packageName }.toSet()
                 // Reconcile successful joins, including a previously interrupted response.
                 joined.forEach { if (it in pending) savePending(it, null) }
                 val known = catalog.associateBy { it.packageName }
-                val extra = ((pending.keys + joined) - known.keys).mapNotNull { pkg ->
-                    runCatching { repo.publishedApp(pkg) }.getOrNull()
-                }
-                published = catalog + extra
+                val extra = repo.publishedByIds((pending.keys + joined) - known.keys, force)
+                require(account.profile?.uid == uid) { "Account changed" }
+                published = (catalog + extra).distinctBy { it.packageName }
+                nextCursor = page.nextCursor
+                handledRefresh = refresh
                 selected?.let { old ->
                     published.firstOrNull { it.packageName == old.packageName }?.let { selected = it }
                 }
                 // Root owns authoritative plan synchronization, including empty snapshots.
-                onSync()
+                if (force) onSync()
                 notice = ""
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (error: Exception) {
-                published = emptyList()
                 notice = "Catalog unavailable: " + error.javaClass.simpleName
             } finally {
                 busy = false
@@ -277,10 +285,10 @@ internal fun SequmioCommunityCatalog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Inventory2, null,
                                 tint = SeqColors.Teal, modifier = Modifier.size(30.dp))
-                            Text("No published applications yet",
+                            Text(if (search.isBlank()) "No published applications yet" else "No matches in loaded apps",
                                 fontWeight = FontWeight.SemiBold)
-                            Text("When developers publish tests, their real listings " +
-                                "appear here.", color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(if (nextCursor != null) "Load more applications to continue searching."
+                                else "Refresh the catalog or change your search.", color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -346,6 +354,24 @@ internal fun SequmioCommunityCatalog(
                                     overflow = TextOverflow.Ellipsis)
                         }
                     }
+                }
+                if (nextCursor != null) {
+                    SeqTextButton(onClick = {
+                        val cursor = nextCursor ?: return@SeqTextButton
+                        scope.launch {
+                            busy = true
+                            try {
+                                val page = repo.publishedPage(cursor)
+                                require(account.profile?.uid == uid) { "Account changed" }
+                                published = (published + page.apps).distinctBy { it.packageName }
+                                nextCursor = page.nextCursor
+                                notice = ""
+                            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (error: Exception) { notice = "Could not load more: " + error.javaClass.simpleName }
+                            finally { busy = false }
+                        }
+                    }, enabled = !busy) { Text("Load more applications") }
+                    Text("Search covers loaded applications only.", color = SeqColors.Muted, fontSize = 11.sp)
                 }
             }
         } else {

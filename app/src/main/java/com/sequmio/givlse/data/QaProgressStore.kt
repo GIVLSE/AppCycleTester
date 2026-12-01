@@ -88,6 +88,15 @@ internal class QaProgressStore(context: Context) {
     fun markSyncSuccess(uid: String, at: Long) = synchronized(lock) {
         if (!syncBlocked(uid)) { prefs.edit().putLong("last_sync:$uid",at).apply(); changed() }
     }
+    fun lastCloudPull(uid: String): String = prefs.getString("cloud_pull:$uid", "").orEmpty()
+    fun markCloudPull(uid: String, day: String) = synchronized(lock) {
+        if (!syncBlocked(uid)) prefs.edit().putString("cloud_pull:$uid",day).commit()
+    }
+    fun acknowledged(uid: String, pkg: String): Set<String> =
+        prefs.getStringSet("acked:$uid:$pkg", emptySet()).orEmpty().toSet()
+    fun acknowledge(uid: String, pkg: String, dates: Collection<String>) = synchronized(lock) {
+        if (!syncBlocked(uid)) prefs.edit().putStringSet("acked:$uid:$pkg", dates.toSet()).commit()
+    }
     fun lastRecovery(uid: String) = prefs.getString("recovered:$uid", "").orEmpty()
     fun markRecovered(uid: String, day: String) = synchronized(lock) {
         if (!syncBlocked(uid)) prefs.edit().putString("recovered:$uid",day).commit()
@@ -133,7 +142,7 @@ internal class QaProgressStore(context: Context) {
     fun markSent(uid: String, day: String) { prefs.edit().putString("sent:$uid",day).apply() }
     fun clear(uid: String) = synchronized(lock) {
         val editor = prefs.edit()
-        prefs.all.keys.filter { it.endsWith(":$uid") || it.startsWith("days:$uid:") }.forEach { editor.remove(it) }
+        prefs.all.keys.filter { it.endsWith(":$uid") || it.startsWith("days:$uid:") || it.startsWith("acked:$uid:") }.forEach { editor.remove(it) }
         editor.commit()
         changed()
     }

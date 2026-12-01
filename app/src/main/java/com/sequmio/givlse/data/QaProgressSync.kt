@@ -63,10 +63,17 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                     if(report.endedAt > 0 && json.optString("testerUid")==uid) store.record(json)
                 }
                 // Server reads, never overwrite local dates with an empty cached snapshot.
-                val cloud=collection.get(Source.SERVER).await().documents
-                requireCurrent()
-                val remote=cloud.associate { it.id to readDays(it.get("days")) }
-                remote.forEach { (pkg,days) -> if(validPackage(pkg)) store.merge(uid,pkg,days,today) }
+                val pull = forceRecovery || store.lastCloudPull(uid) != today.toString()
+                if (pull) {
+                    val cloud = collection.get(Source.SERVER).await().documents
+                    requireCurrent()
+                    for (doc in cloud) {
+                        if (!validPackage(doc.id)) continue
+                        val days = readDays(doc.get("days"))
+                        store.merge(uid, doc.id, days, today)
+                        store.acknowledge(uid, doc.id, days)
+                    }
+                }
                 // Restore from local cache first; migrate legacy dates even if the old
                 // shared-report query/index is unavailable.
                 suspend fun push() {
@@ -74,8 +81,9 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                         requireCurrent()
                         if(!validPackage(pkg)) continue
                         val local=QaProgressPolicy.mergeDays(today,dates)
-                        if(local.isEmpty() || (remote[pkg]?.containsAll(local)==true &&
-                                remote[pkg]?.size==QaProgressPolicy.mergeDays(today,remote[pkg].orEmpty()).size)) continue
+                        val acked = store.acknowledged(uid, pkg)
+                        if (local.isEmpty() || (acked.containsAll(local) &&
+                                acked == QaProgressPolicy.mergeDays(today, acked))) continue
                         val doc=collection.document(pkg)
                         val merged=db.runTransaction { tx ->
                             val previous=readDays(tx.get(doc).get("days"))
@@ -85,10 +93,12 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                         }.await()
                         requireCurrent()
                         store.merge(uid,pkg,merged,today)
+                        store.acknowledge(uid,pkg,merged)
                     }
                 }
                 push()
-                if(forceRecovery || store.lastRecovery(uid)!=today.toString() || store.allDays(uid).isEmpty()) {
+                // Shared testRuns are a migration/recovery fallback, not a daily feed.
+                if(forceRecovery || store.lastRecovery(uid).isBlank()) {
                     // Previously shared PASS/FAIL cases can recover lost dates.
                     // Use current verified membership and exclude the user's own apps.
                     val joined=db.collection("memberships").whereEqualTo("userUid",uid)
@@ -122,6 +132,7 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                 }
                 requireCurrent()
                 val total = store.allDays(uid).values.sumOf { it.size }
+                if (pull) store.markCloudPull(uid, today.toString())
                 store.markSyncSuccess(uid, System.currentTimeMillis())
                 store.setSyncStatus(uid,"Progress synced — $total saved app-days (+${(total-before).coerceAtLeast(0)} restored)")
                 Log.i("SequmioProgress","Progress synced: $total saved app-days")

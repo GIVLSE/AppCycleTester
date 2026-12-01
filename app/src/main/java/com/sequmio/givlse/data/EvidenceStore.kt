@@ -20,7 +20,8 @@ internal class EvidenceStore(context: Context) {
         private val rev = MutableStateFlow(0L)
         val revision: StateFlow<Long> = rev
         private val lock = Any()
-        const val MAX_BYTES = 200_000
+        const val MAX_BYTES = 200_000 // Legacy cloud images remain readable.
+        private const val TARGET_BYTES = 100_000
         internal const val KEEP_MS = 24L*60*60*1000
         private val KEY = Regex("[0-9a-fA-F-]{36}_[0-9]+_[0-9]+")
         fun validKey(key: String) = KEY.matches(key)
@@ -91,7 +92,7 @@ internal class EvidenceStore(context: Context) {
                 val stream=ByteArrayOutputStream()
                 scaled.compress(Bitmap.CompressFormat.JPEG,quality,stream)
                 output=stream.toByteArray()
-                if(output.size<=MAX_BYTES) break
+                if(output.size<=TARGET_BYTES) break
             }
             output
         } finally { if(scaled!==bitmap) scaled.recycle() }

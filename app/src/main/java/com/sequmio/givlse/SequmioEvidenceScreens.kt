@@ -76,7 +76,7 @@ internal fun QaSharedEvidence(account:SequmioAccount,reportId:String) {
         try {
             val bytes=repository.read(reportId)
             bitmap=withContext(Dispatchers.Default){bytes?.let { EvidenceStore.decode(it) }}
-            if(bitmap==null) message=if(bytes==null) "No shared screenshot for this case." else "Screenshot could not be decoded."
+            if(bitmap==null) message=if(bytes==null) "No shared screenshot for this case (not captured, removed or expired)." else "Screenshot could not be decoded."
         } catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
         catch(e:com.google.firebase.firestore.FirebaseFirestoreException){message="Evidence unavailable: "+e.code.name}
         catch(_:Exception){message="Invalid screenshot or network error."}
