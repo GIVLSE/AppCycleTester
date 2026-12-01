@@ -506,9 +506,6 @@ internal fun SequmioAbout(onBack: () -> Unit) {
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.DeleteOutline, "Account and data deletion", "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/delete-account.html") })
-            SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Code, "Source code", "",
-                onClick = { openExternal(context, "https://github.com/GIVLSE/AppCycleTester") })
         }
     }
 }
