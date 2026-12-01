@@ -84,8 +84,7 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                         if(!validPackage(pkg)) continue
                         val local=QaProgressPolicy.mergeDays(today,dates)
                         val acked = store.acknowledged(uid, pkg)
-                        if (local.isEmpty() || (acked.containsAll(local) &&
-                                acked == QaProgressPolicy.mergeDays(today, acked))) continue
+                        if (!QaProgressPolicy.needsPush(today, local, acked)) continue
                         val doc=collection.document(pkg)
                         val merged=db.runTransaction { tx ->
                             val previous=readDays(tx.get(doc).get("days"))

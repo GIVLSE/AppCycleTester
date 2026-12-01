@@ -189,12 +189,12 @@ class CommunityRepository(private val account: SequmioAccount) {
      * Query published status explicitly: private drafts are not readable by testers.
      * Do not turn a partial/failed fetch into an empty authoritative snapshot.
      */
-    suspend fun joinedPublishedApps(uid: String): List<PublishedApp> {
+    suspend fun joinedPublishedApps(uid: String, force: Boolean = true): List<PublishedApp> {
         require(uid == requiredUid()) { "Account changed" }
-        // An explicit refresh or confirmed join invalidates the shared cache.
-        // Cold start/reinstall has no cached data and performs server reads.
-        val packages = joined().filter { it.selfConfirmed }.map { it.packageName }.distinct()
-        val result = publishedByIds(packages).filter { it.ownerUid != uid }
+        // A plan restore must never treat a stale cache as an authoritative
+        // server snapshot. The caller throttles repeated foreground refreshes.
+        val packages = joined(force).filter { it.selfConfirmed }.map { it.packageName }.distinct()
+        val result = publishedByIds(packages, force).filter { it.ownerUid != uid }
         require(uid == requiredUid()) { "Account changed" }
         return result.sortedWith(compareBy<PublishedApp> { it.name.lowercase() }.thenBy { it.packageName })
     }

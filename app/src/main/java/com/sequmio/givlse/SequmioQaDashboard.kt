@@ -39,6 +39,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     var data by remember(appId, uid) { mutableStateOf<QaDashboardData?>(null) }
     var loading by remember(appId, uid) { mutableStateOf(false) }
     var loadingMore by remember(appId,uid) { mutableStateOf(false) }
+    var showAllSummaries by remember(appId,uid) { mutableStateOf(false) }
     var error by remember(appId, uid) { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var days by remember(appId, uid) { mutableIntStateOf(7) }
@@ -235,11 +236,13 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         if (summaries.isEmpty()) Text(
                             if (data?.digestsAvailable == true) "No generated daily summaries in this period."
                             else "Daily summaries unavailable.", color = SeqColors.Muted, fontSize = 12.sp)
-                        summaries.take(7).forEach { digest ->
+                        (if (showAllSummaries) summaries else summaries.take(7)).forEach { digest ->
                             Text("${digest.day} · ${digest.total} cases · ${digest.pass} PASS · ${digest.fail} FAIL",
                                 fontSize = 12.sp, color = SeqColors.Muted)
                         }
-                        if (summaries.size > 7) Text("${summaries.size} daily summaries loaded", color = SeqColors.Muted, fontSize = 11.sp)
+                        if (summaries.size > 7) SeqTextButton(onClick = { showAllSummaries = !showAllSummaries }) {
+                            Text(if (showAllSummaries) "Show recent 7 days" else "Show all ${summaries.size} loaded summaries")
+                        }
                     }
                 }
                 item {

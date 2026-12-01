@@ -148,16 +148,25 @@ internal fun SequmioApp(
         mutableStateOf(ownerUid?.let(store::excludedJoinedApps).orEmpty())
     }
     var joinedRefresh by remember(ownerUid) { mutableIntStateOf(0) }
+    var lastJoinedRefresh by remember(ownerUid) { mutableIntStateOf(-1) }
+    var lastJoinedVerifiedAt by remember(ownerUid) { mutableLongStateOf(-1L) }
     var queuedJoined by remember(ownerUid) {
         mutableStateOf<List<Pair<PublishedApp, InstalledApp>>>(emptyList())
     }
     LaunchedEffect(ownerUid, permissionRefreshToken, joinedRefresh) {
         val uid = ownerUid ?: return@LaunchedEffect
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastJoinedRefresh == joinedRefresh && lastJoinedVerifiedAt >= 0L &&
+            now - lastJoinedVerifiedAt < 120_000L) return@LaunchedEffect
         try {
             val snapshot = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
-                CommunityRepository(account).joinedPublishedApps(uid)
+                CommunityRepository(account).joinedPublishedApps(uid, force = true)
             } ?: error("Joined apps sync timed out")
-            if (account.profile?.uid == uid) joinedPublished = snapshot
+            if (account.profile?.uid == uid) {
+                joinedPublished = snapshot
+                lastJoinedRefresh = joinedRefresh
+                lastJoinedVerifiedAt = android.os.SystemClock.elapsedRealtime()
+            }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {

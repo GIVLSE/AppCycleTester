@@ -52,6 +52,9 @@ internal object QaProgressPolicy {
                 ?.toString()
         }.toSet()
     }
+    fun needsPush(today: LocalDate, local: Set<String>, acknowledged: Set<String>): Boolean =
+        local.isNotEmpty() && (!acknowledged.containsAll(local) || acknowledged != mergeDays(today, acknowledged))
+
     fun due(nowMinute: Int, configuredMinute: Int, today: String, sent: String, pending: Int): Boolean =
         pending > 0 && nowMinute >= configuredMinute && sent != today
 }
