@@ -127,7 +127,7 @@ class SequmioAccount(context: Context) {
                     SetOptions.merge()
                 )?.await()
                 com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(user.uid,false)
-                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid)
+                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid,forcePull = true)
                 refreshDailyDigest()
                 status = "Signed in with Google."
             } catch (error: Exception) {

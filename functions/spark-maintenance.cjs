@@ -16,7 +16,7 @@ async function main() {
   const remaining = kind => options["max"+kind[0].toUpperCase()+kind.slice(1)]-used[kind];
   const ts = date => Timestamp.fromDate(date);
   const stamp = () => FieldValue.serverTimestamp();
-  const reportFields = ["ownerUid","appId","testerUid","runId","status","deviceManufacturer","deviceModel","androidApi"];
+  const reportFields = ["endedAt","ownerUid","appId","testerUid","runId","status","deviceManufacturer","deviceModel","androidApi"];
   // Budget estimates count returned documents (minimum one per query), not
   // index entry reads or transaction retries. Leave headroom in Spark.
   async function readQuery(query, limit) {

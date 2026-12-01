@@ -17,13 +17,18 @@ import java.util.concurrent.TimeUnit
 /** A durable private date sync, independent of the QA-report-sharing switch. */
 internal object QaProgressSync {
     private fun name(uid: String) = "qa_progress_sync_" + uid
-    fun enqueue(context: Context, uid: String, forceRecovery: Boolean = false) {
+    fun enqueue(context: Context, uid: String, forceRecovery: Boolean = false, forcePull: Boolean = false) {
         if (uid.isBlank() || QaLocalAccount.uid(context) != uid) return
         val store = QaProgressStore(context)
         if (store.syncBlocked(uid)) return
+        val today = LocalDate.now()
+        if (!forceRecovery && !forcePull && store.lastCloudPull(uid) == today.toString() &&
+            store.lastRecovery(uid).isNotBlank() && store.allDays(uid).none { (pkg,dates) ->
+                QaProgressPolicy.needsPush(today,QaProgressPolicy.mergeDays(today,dates),store.acknowledged(uid,pkg))
+            }) return
         store.setSyncStatus(uid,"Sync pending")
         val request=OneTimeWorkRequestBuilder<QaProgressSyncWorker>()
-            .setInputData(workDataOf("uid" to uid, "forceRecovery" to forceRecovery))
+            .setInputData(workDataOf("uid" to uid, "forceRecovery" to forceRecovery, "forcePull" to forcePull))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
             .build()
@@ -63,7 +68,7 @@ class QaProgressSyncWorker(context: Context,params: WorkerParameters): Coroutine
                     if(report.endedAt > 0 && json.optString("testerUid")==uid) store.record(json)
                 }
                 // Server reads, never overwrite local dates with an empty cached snapshot.
-                val pull = forceRecovery || store.lastCloudPull(uid) != today.toString()
+                val pull = forceRecovery || inputData.getBoolean("forcePull",false) || store.lastCloudPull(uid) != today.toString()
                 if (pull) {
                     val cloud = collection.get(Source.SERVER).await().documents
                     requireCurrent()
