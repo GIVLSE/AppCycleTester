@@ -42,6 +42,13 @@ class CloudUploadPrefs(context: Context) {
     }
     fun enabledFor(uid: String): Boolean = uid.isNotBlank() &&
         QaLocalAccount.uid(ctx) == uid && prefs.getBoolean("consent:$uid",false)
+    // Missing consent is distinct from an explicit refusal. Never enable on read.
+    fun hasDecisionFor(uid: String): Boolean = uid.isNotBlank() && prefs.contains("consent:$uid")
+    fun declineIfUndecided(uid: String): Boolean = synchronized(lock) {
+        if (uid.isBlank() || QaLocalAccount.uid(ctx) != uid) return@synchronized false
+        if (prefs.contains("consent:$uid")) return@synchronized true
+        prefs.edit().putBoolean("consent:$uid", false).commit()
+    }
     fun setFor(uid: String, value: Boolean): Boolean = synchronized(lock) {
         if (uid.isBlank() || QaLocalAccount.uid(ctx) != uid) return@synchronized false
         prefs.edit().putBoolean("consent:$uid",value).commit()

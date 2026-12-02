@@ -132,6 +132,7 @@ internal fun SequmioApp(
     }
     var reportConsentFor by remember(ownerUid) { mutableStateOf<String?>(null) }
     var consentFromOnboarding by remember(ownerUid) { mutableStateOf(false) }
+    var initialConsentPresented by remember(ownerUid) { mutableStateOf(false) }
     var onboardingStep by rememberSaveable { mutableIntStateOf(store.onboardingStep()) }
     var onboardingChoice by rememberSaveable { mutableStateOf("runner") }
     var onboardingReturn by rememberSaveable { mutableStateOf(Page.RUNNER) }
@@ -266,6 +267,21 @@ internal fun SequmioApp(
         )
     }
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
+    // First signed-in session: offer metadata sharing, never silently grant it.
+    LaunchedEffect(ownerUid, account.busy, active, recorder.recording, completion?.id, page, reportConsentRevision) {
+        val uid = ownerUid ?: return@LaunchedEffect
+        if (QaReportConsentPolicy.shouldPrompt(
+                signedIn = true,
+                hasDecision = uploadPrefs.hasDecisionFor(uid),
+                alreadyPresented = initialConsentPresented,
+                canPresent = !account.busy && !active && !recorder.recording && completion == null &&
+                    reportConsentFor == null && page in listOf(Page.RUNNER, Page.SETTINGS, Page.ONBOARDING, Page.APP_LIST)
+            )) {
+            initialConsentPresented = true
+            consentFromOnboarding = false
+            reportConsentFor = uid
+        }
+    }
     val reportRevision by RunReportStore.revision.collectAsState()
     val progressRevision by com.sequmio.givlse.data.QaProgressStore.revision.collectAsState()
     LaunchedEffect(ownerUid, permissionRefreshToken) {
@@ -738,6 +754,7 @@ internal fun SequmioApp(
                 Page.HISTORY -> SequmioHistory(runReports)
                 Page.SETTINGS -> SequmioSettings(
                     account = account,
+                    reportConsentRevision = reportConsentRevision,
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
                     onSupport = { page = Page.SUPPORT },
@@ -791,7 +808,14 @@ internal fun SequmioApp(
         }
     }
     reportConsentFor?.let { uid ->
-        QaReportsConsentDialog(onDismiss = { reportConsentFor = null }, onEnable = { includeEvidence ->
+        QaReportsConsentDialog(
+            initialEvidence = evidenceEnabled,
+            onDismiss = {
+                uploadPrefs.declineIfUndecided(uid)
+                reportConsentRevision++
+                reportConsentFor = null
+                consentFromOnboarding = false
+            }, onEnable = { includeEvidence ->
             val saved = enableQaSharing(context, uid, includeEvidence)
             reportConsentRevision++
             if (saved) {
@@ -800,6 +824,7 @@ internal fun SequmioApp(
                     onboardingStep = 4
                     if (!store.onboardingFinished()) store.saveOnboardingStep(4)
                 }
+                consentFromOnboarding = false
             }
             saved
         })
