@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,11 +32,12 @@ internal fun enableQaSharing(context: Context, uid: String, includeEvidence: Boo
     }
 }
 
-/** Primary action enables both after disclosure; metadata-only is always available. */
+/** Primary action confirms metadata sharing; screenshot sharing is a separate opt-in. */
 @Composable
-internal fun QaReportsConsentDialog(onDismiss: () -> Unit, onEnable: (Boolean) -> Boolean) {
+internal fun QaReportsConsentDialog(onDismiss: () -> Unit, initialEvidence: Boolean = false, onEnable: (Boolean) -> Boolean) {
     val supportsEvidence = Build.VERSION.SDK_INT >= 34
     var error by remember { mutableStateOf(false) }
+    var includeEvidence by remember { mutableStateOf(supportsEvidence && initialEvidence) }
     fun submit(withEvidence: Boolean) {
         if (!onEnable(withEvidence)) error = true
     }
@@ -52,6 +54,10 @@ internal fun QaReportsConsentDialog(onDismiss: () -> Unit, onEnable: (Boolean) -
                     Text("With your agreement, a failed required assertion captures the tested app's window and automatically sends the image to its developer via Firebase, without individual review. Screenshots may contain personal or confidential information. Use only test accounts and non-sensitive data.")
                     Text("Android 14+. Protected windows and detected editable/password fields are skipped. Pending images expire after 24 hours. Disable screenshot sharing separately in Settings at any time.",
                         fontSize = 12.sp, color = SeqColors.Muted)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = includeEvidence, onCheckedChange = { includeEvidence = it })
+                        Text("I also agree to share automatic failure screenshots")
+                    }
                 } else {
                     Text("Automatic screenshots are unavailable on this Android version. QA Reports can still be enabled.", color = SeqColors.Muted)
                 }
@@ -61,12 +67,10 @@ internal fun QaReportsConsentDialog(onDismiss: () -> Unit, onEnable: (Boolean) -
         },
         confirmButton = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeqDialogButton(onClick = { submit(supportsEvidence) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (supportsEvidence) "Agree & enable both" else "Enable QA Reports")
+                SeqDialogButton(onClick = { submit(includeEvidence) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (includeEvidence) "Agree & enable both" else "Agree & enable QA Reports")
                 }
-                if (supportsEvidence) SeqDialogButton(secondary = true, onClick = { submit(false) },
-                    modifier = Modifier.fillMaxWidth()) { Text("QA Reports only") }
-                SeqDialogButton(secondary = true, onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                SeqDialogButton(secondary = true, onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Not now") }
             }
         }
     )

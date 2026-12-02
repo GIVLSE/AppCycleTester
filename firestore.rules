@@ -117,7 +117,9 @@ service cloud.firestore {
         && data.scenarioName is string && data.scenarioName.size() <= 250
         && data.elapsedSeconds is int && data.elapsedSeconds >= 0;
       }
+      // Expired reports must not reappear after a day has been sealed and pruned.
       allow create: if signedIn() && validRun(request.resource.data)
+        && request.resource.data.endedAt >= request.time - duration.value(90, 'd')
         && hasPermission(request.resource.data)
         && get(/databases/$(database)/documents/apps/$(request.resource.data.appId))
             .data.ownerUid == request.resource.data.ownerUid

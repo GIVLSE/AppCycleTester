@@ -127,7 +127,7 @@ class SequmioAccount(context: Context) {
                     SetOptions.merge()
                 )?.await()
                 com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(user.uid,false)
-                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid)
+                com.sequmio.givlse.data.QaProgressSync.enqueue(appContext,user.uid,forcePull = true)
                 refreshDailyDigest()
                 status = "Signed in with Google."
             } catch (error: Exception) {
@@ -175,6 +175,7 @@ class SequmioAccount(context: Context) {
         busy = true
         status = null
         try {
+            com.sequmio.givlse.data.CloudReadCache.invalidateAll()
             CloudUploadPrefs(appContext).enabled = false
             com.sequmio.givlse.data.QaProgressStore(appContext).blockSync(uid,true)
             com.sequmio.givlse.data.QaProgressSync.cancel(appContext,uid)
@@ -288,6 +289,7 @@ class SequmioAccount(context: Context) {
             com.sequmio.givlse.data.QaProgressSync.cancel(appContext,it)
             com.sequmio.givlse.data.EvidenceStore(appContext).setEnabled(it,false)
         }
+        com.sequmio.givlse.data.CloudReadCache.invalidateAll()
         auth?.signOut()
         profile = null
         com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)

@@ -38,7 +38,7 @@ internal fun EvidenceSettingsDialog(account: SequmioAccount, onDismiss: () -> Un
                 verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("If enabled, Sequmio automatically captures the tested app's window when a required assertion fails during your test, and sends the image to the app's developer via Firebase. No review or confirmation is requested for individual screenshots. Images may contain personal or confidential information. Use only test accounts and non-sensitive data.")
                 Text("Only Android 14+; protected windows and detected editable/password fields are skipped. A private temporary upload queue is cleared after successful delivery or expiry (24 hours). No screenshots in your gallery or History.",fontSize=12.sp,color=SeqColors.Muted)
-                Text("Disable this setting or QA Reports to stop future screenshot uploads and clear pending images. Already shared images remain with the report until deleted.",fontSize=12.sp,color=SeqColors.Muted)
+                Text("Disable this setting or QA Reports to stop future screenshot uploads and clear pending images. Already shared images may remain until removed or administrative cleanup (the planned cloud retention period is 30 days).",fontSize=12.sp,color=SeqColors.Muted)
                 if(uid==null) Text("Sign in to enable automatic sharing.",color=SeqColors.Muted)
                 if(!metadataEnabled) Text("Enable QA Reports first.",color=SeqColors.Muted)
                 if(Build.VERSION.SDK_INT<34) Text("Window capture is unavailable on this Android version.",color=SeqColors.Muted)
@@ -76,7 +76,7 @@ internal fun QaSharedEvidence(account:SequmioAccount,reportId:String) {
         try {
             val bytes=repository.read(reportId)
             bitmap=withContext(Dispatchers.Default){bytes?.let { EvidenceStore.decode(it) }}
-            if(bitmap==null) message=if(bytes==null) "No shared screenshot for this case." else "Screenshot could not be decoded."
+            if(bitmap==null) message=if(bytes==null) "No shared screenshot for this case (not captured, removed or expired)." else "Screenshot could not be decoded."
         } catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
         catch(e:com.google.firebase.firestore.FirebaseFirestoreException){message="Evidence unavailable: "+e.code.name}
         catch(_:Exception){message="Invalid screenshot or network error."}

@@ -2,6 +2,8 @@ package com.sequmio.givlse.data
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.Source
 import com.sequmio.givlse.account.SequmioAccount
 import kotlinx.coroutines.tasks.await
 
@@ -25,6 +27,8 @@ internal fun PublishedApp.toDraft() = MyAppDraft(
     playStoreUrl = playStoreUrl, scenarioJson = scenarioJson
 )
 
+data class CatalogPage(val apps: List<PublishedApp>, val nextCursor: String?)
+
 data class JoinedTest(
     val packageName: String,
     val joinedAt: Long,
@@ -44,20 +48,48 @@ class CommunityRepository(private val account: SequmioAccount) {
         "Sign in with Google first."
     }
 
-    suspend fun published(): List<PublishedApp> {
-        val snapshot = db().collection("apps")
-            .whereEqualTo("status", "published")
-            .limit(50)
-            .get().await()
-        return snapshot.documents.mapNotNull { doc ->
-            if (!doc.exists()) null else fromDocument(doc.data.orEmpty())
-        }.sortedBy { it.name.lowercase() }
+    private fun cacheUid() = account.profile?.uid.orEmpty()
+    suspend fun published(): List<PublishedApp> = publishedPage().apps
+
+    suspend fun publishedPage(after: String? = null, force: Boolean = false): CatalogPage {
+        val uid = cacheUid()
+        val key = "catalog:" + after.orEmpty()
+        if (!force) CloudReadCache.get<CatalogPage>(uid, key)?.let { return it }
+        val token = CloudReadCache.token()
+        val base = db().collection("apps").whereEqualTo("status", "published")
+            .orderBy(FieldPath.documentId()).limit(20)
+        val query = if (after == null) base else base.startAfter(after)
+        val snapshot = query.get(Source.SERVER).await()
+        require(cacheUid() == uid) { "Account changed" }
+        val page = CatalogPage(snapshot.documents.mapNotNull { fromDocument(it.data.orEmpty()) },
+            snapshot.documents.lastOrNull()?.id?.takeIf { snapshot.size() == 20 })
+        CloudReadCache.put(uid, key, page, token)
+        return page
     }
 
-    suspend fun publishedApp(packageName: String): PublishedApp? {
-        val doc = db().collection("apps").document(packageName).get().await()
-        val result = fromDocument(doc.data.orEmpty())
-        return result?.takeIf { it.status == "published" }
+    suspend fun publishedApp(packageName: String): PublishedApp? =
+        publishedByIds(listOf(packageName)).firstOrNull()
+
+    suspend fun publishedByIds(packages: Collection<String>, force: Boolean = false): List<PublishedApp> {
+        val uid = cacheUid()
+        val token = CloudReadCache.token()
+        val result = mutableListOf<PublishedApp>()
+        val missing = packages.distinct().filter { pkg ->
+            val cached = if (force) null else CloudReadCache.get<PublishedApp>(uid, "app:" + pkg)
+            if (cached != null) result.add(cached)
+            cached == null
+        }
+        for (chunk in missing.chunked(10)) {
+            val snapshot = db().collection("apps").whereEqualTo("status", "published")
+                .whereIn(FieldPath.documentId(), chunk).get(Source.SERVER).await()
+            require(cacheUid() == uid) { "Account changed" }
+            snapshot.documents.mapNotNull { fromDocument(it.data.orEmpty()) }.forEach {
+                result += it
+                CloudReadCache.put(uid, "app:" + it.packageName, it, token)
+            }
+        }
+        require(cacheUid() == uid) { "Account changed" }
+        return result
     }
 
     /** Include unpublished listings; server query must be scoped to the signed-in owner. */
@@ -125,6 +157,7 @@ class CommunityRepository(private val account: SequmioAccount) {
                 ))
             }
         }.await()
+        CloudReadCache.invalidateAll()
     }
 
     suspend fun unpublish(packageName: String) {
@@ -133,43 +166,35 @@ class CommunityRepository(private val account: SequmioAccount) {
         val data = doc.get().await()
         require(data.getString("ownerUid") == uid) { "Only the owner may unpublish." }
         doc.update("status", "draft", "updatedAt", Timestamp.now()).await()
+        CloudReadCache.invalidateAll()
     }
 
-    suspend fun joined(): List<JoinedTest> {
+    suspend fun joined(force: Boolean = false): List<JoinedTest> {
         val uid = requiredUid()
-        return db().collection("memberships")
-            .whereEqualTo("userUid", uid).limit(100).get().await()
+        if (!force) CloudReadCache.get<List<JoinedTest>>(uid, "memberships")?.let { return it }
+        val token = CloudReadCache.token()
+        val result = db().collection("memberships")
+            .whereEqualTo("userUid", uid).get(Source.SERVER).await()
             .documents.mapNotNull { document ->
                 val packageName = document.getString("packageName") ?: return@mapNotNull null
                 val time = document.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
                 JoinedTest(packageName, time, document.getBoolean("selfConfirmed") == true)
             }
+        require(uid == requiredUid()) { "Account changed" }
+        CloudReadCache.put(uid, "memberships", result, token)
+        return result
     }
 
     /** Authoritative account snapshot, independent of the 50-entry discovery catalog.
      * Query published status explicitly: private drafts are not readable by testers.
      * Do not turn a partial/failed fetch into an empty authoritative snapshot.
      */
-    suspend fun joinedPublishedApps(uid: String): List<PublishedApp> {
+    suspend fun joinedPublishedApps(uid: String, force: Boolean = true): List<PublishedApp> {
         require(uid == requiredUid()) { "Account changed" }
-        val server = com.google.firebase.firestore.Source.SERVER
-        val memberships = db().collection("memberships")
-            .whereEqualTo("userUid", uid).get(server).await()
-        require(uid == requiredUid()) { "Account changed" }
-        val packages = memberships.documents
-            .filter { it.getBoolean("selfConfirmed") == true }
-            .mapNotNull { it.getString("packageName")?.takeIf { pkg -> pkg.isNotBlank() } }
-            .distinct().sorted()
-        val result = mutableListOf<PublishedApp>()
-        for (chunk in packages.chunked(10)) {
-            require(uid == requiredUid()) { "Account changed" }
-            val docs = db().collection("apps")
-                .whereEqualTo("status", "published")
-                .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
-                .get(server).await()
-            result += docs.documents.mapNotNull { fromDocument(it.data.orEmpty()) }
-                .filter { it.packageName in chunk && it.status == "published" && it.ownerUid != uid }
-        }
+        // A plan restore must never treat a stale cache as an authoritative
+        // server snapshot. The caller throttles repeated foreground refreshes.
+        val packages = joined(force).filter { it.selfConfirmed }.map { it.packageName }.distinct()
+        val result = publishedByIds(packages, force).filter { it.ownerUid != uid }
         require(uid == requiredUid()) { "Account changed" }
         return result.sortedWith(compareBy<PublishedApp> { it.name.lowercase() }.thenBy { it.packageName })
     }
@@ -192,6 +217,7 @@ class CommunityRepository(private val account: SequmioAccount) {
                 "selfConfirmed" to true,
                 "joinedAt" to Timestamp.now()
             )).await()
+        CloudReadCache.invalidate(uid)
     }
 
     private fun fromDocument(map: Map<String, Any?>): PublishedApp? {

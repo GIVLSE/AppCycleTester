@@ -246,7 +246,8 @@ internal fun SequmioSettings(
     onPermissions: () -> Unit,
     onSupport: () -> Unit,
     onAbout: () -> Unit,
-    onGettingStarted: () -> Unit
+    onGettingStarted: () -> Unit,
+    reportConsentRevision: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -259,13 +260,13 @@ internal fun SequmioSettings(
         indicatorPrefs.setFloatingIndicatorEnabled(value)
         com.sequmio.givlse.runner.CycleAccessibilityService.instance?.refreshFloatingIndicator()
     }
-    var shareResults by remember { mutableStateOf(uploadPrefs.enabled) }
+    var shareResults by remember(profile?.uid, reportConsentRevision) { mutableStateOf(uploadPrefs.enabled) }
     var confirmSharing by remember(profile?.uid) { mutableStateOf(false) }
     var confirmDeletion by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
     var showEvidence by remember(profile?.uid) { mutableStateOf(false) }
     val evidenceStore = remember(context) { com.sequmio.givlse.data.EvidenceStore(context) }
-    var evidenceConsent by remember(profile?.uid) { mutableStateOf(profile?.uid?.let(evidenceStore::consent) == true) }
+    var evidenceConsent by remember(profile?.uid, reportConsentRevision) { mutableStateOf(profile?.uid?.let(evidenceStore::consent) == true) }
     val canShare = profile != null && account.configured
     val evidenceEnabled = evidenceConsent && shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34
     fun changeEvidence(desired: Boolean) {
@@ -506,9 +507,6 @@ internal fun SequmioAbout(onBack: () -> Unit) {
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.DeleteOutline, "Account and data deletion", "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/delete-account.html") })
-            SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Code, "Source code", "",
-                onClick = { openExternal(context, "https://github.com/GIVLSE/AppCycleTester") })
         }
     }
 }
