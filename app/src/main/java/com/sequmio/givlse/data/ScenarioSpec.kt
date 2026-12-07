@@ -105,8 +105,14 @@ object ScenarioCodec {
                 "WAIT" -> require(params.optLong("duration_ms", 0) in 100..30_000) {
                     "WAIT duration must be 100–30,000 ms"
                 }
-                "CLICK" -> require(validSelector(selector) || validCoordinates(fallback)) {
-                    "CLICK requires selector or normalized coordinates"
+                "CLICK" -> {
+                    if (params.optBoolean("position_only")) {
+                        require(!step.has("selector") && SmartScenarioSteps.positionCoordinatesValid(step)) {
+                            "Tap position requires coordinates in [0,1) and no selector"
+                        }
+                    } else require(validSelector(selector) || validCoordinates(fallback)) {
+                        "CLICK requires selector or normalized coordinates"
+                    }
                 }
                 in ConditionalSteps.actions -> {
                     require(validSelector(selector) &&

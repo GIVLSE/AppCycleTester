@@ -9,3 +9,9 @@
 - Recorded scenarios can be edited using the existing visual element picker and earlier recorded selectors; no automatic conditional inference in Recorder.
 - Checks remain scoped to the selected target app, not Android system dialogs or other apps. No arbitrary scripts, loops or backward jumps added.
 - Physical-device acceptance pending; known 1.6.0 Automatic Return issue not addressed in this feature.
+
+## Coordinate taps (BUG-170-05)
+- Tap position in Scenario Editor; navigate to game, pick an exact point and confirm. Stores normalized display coordinates as existing CLICK/fallback_coords without an accessibility selector; no new runtime action or permission.
+- Recorder Tap button explicitly picks one point and replays the tap once while recording. No passive/raw touch monitoring, OCR or screenshot capture.
+- Coordinate actions depend on screen layout and orientation; a successful gesture is not a verification. Existing assertion requirement is unchanged.
+- Device acceptance pending: Retro Snake, portrait screens on both Redmi devices, cancel/pause/stop, no taps outside target, existing accessible element recording and conditional steps.

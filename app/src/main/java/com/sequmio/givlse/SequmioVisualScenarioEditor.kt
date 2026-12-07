@@ -56,7 +56,7 @@ internal fun SequmioVisualScenarioEditor(
     initial: MyAppDraft,
     onSave: (MyAppDraft) -> Unit,
     onBack: () -> Unit,
-    onPick: ((PickedElement?) -> Unit) -> String?,
+    onPick: (Boolean, (PickedElement?) -> Unit) -> String?,
     onCancelPick: () -> Unit,
     onRun: (MyAppDraft) -> String?
 ) {
@@ -281,7 +281,7 @@ internal fun SequmioVisualScenarioEditor(
                                 null, tint = tint, modifier = Modifier.size(23.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                                 Text(if (isCondition) "Condition" else if (isCheck) "Verification" else "Action", color = tint, fontSize = 10.sp)
-                                Text(StepUi.title(action), fontWeight = FontWeight.Bold)
+                                Text(StepUi.title(StepUi.editorAction(step)), fontWeight = FontWeight.Bold)
                                 val detail = when (action) {
                                     "WAIT" -> msToSeconds(params.optLong("duration_ms", 1000)) + " seconds"
                                     "SWIPE" -> StepUi.direction(params)
@@ -371,6 +371,7 @@ internal fun SequmioVisualScenarioEditor(
         val index = editing
         val step = JSONObject(steps[index])
         val action = step.optString("action")
+        val positionOnly = StepUi.editorAction(step) == StepUi.TAP_POSITION
         val selector = step.optJSONObject("selector") ?: JSONObject()
         val params = step.optJSONObject("params") ?: JSONObject()
         val isCheck = action in StepUi.checks
@@ -387,13 +388,14 @@ internal fun SequmioVisualScenarioEditor(
         }
         fun capture() {
             pickPending = true
-            val error = onPick { element ->
+            val error = onPick(positionOnly) { element ->
                 pickPending = false
                 if (element != null && index in steps.indices) {
                     if (action != "CLICK" && !element.hasSelector()) validation = "Choose an element with a unique accessible identifier."
                     else if (action == "INPUT_TEXT" && !element.editable) validation = "Choose an editable text field."
                     else change(index) { obj ->
-                        val next = StepUi.replaceElement(obj, element.selector(), element.label,
+                        val next = if (positionOnly) StepUi.replacePosition(obj, element.x, element.y)
+                        else StepUi.replaceElement(obj, element.selector(), element.label,
                             element.x, element.y, element.expectedText)
                         val keys = obj.keys().asSequence().toList()
                         keys.forEach { obj.remove(it) }
@@ -404,16 +406,21 @@ internal fun SequmioVisualScenarioEditor(
             if (error != null) { pickPending = false; validation = error }
         }
         AlertDialog(onDismissRequest = { if (!pickPending) editing = -1 },
-            title = { Text("Step ${index + 1} · " + StepUi.title(action)) },
+            title = { Text("Step ${index + 1} · " + StepUi.title(StepUi.editorAction(step))) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(StepUi.explanation(action), color = SeqColors.Muted, fontSize = 13.sp)
+                    Text(StepUi.explanation(StepUi.editorAction(step)), color = SeqColors.Muted, fontSize = 13.sp)
                     if (StepUi.requiresElement(action)) {
-                        Text("Selected element", fontWeight = FontWeight.SemiBold)
+                        Text(if (positionOnly) "Selected position" else "Selected element", fontWeight = FontWeight.SemiBold)
                         Text(StepUi.elementLabel(step).ifBlank {
                             if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) "Screen position" else "Not selected"
                         })
-                        SeqGlassButton(if (pickPending) "Selecting…" else "Choose on screen", SeqColors.Teal,
+                        if (positionOnly && StepUi.positionCoordinatesValid(step)) {
+                            val coords = step.getJSONObject("fallback_coords")
+                            Text("X: " + (coords.getDouble("x_percent") * 100).toInt() + "% · Y: " +
+                                (coords.getDouble("y_percent") * 100).toInt() + "%", color = SeqColors.Muted)
+                        }
+                        SeqGlassButton(if (pickPending) "Selecting…" else if (positionOnly) "Choose position on screen" else "Choose on screen", SeqColors.Teal,
                             onClick = { capture() }, enabled = !pickPending, modifier = Modifier.fillMaxWidth())
                         if (action in StepUi.checks || isCondition) {
                             val prior = rowObjects.take(index).filter { StepUi.hasSelector(it) }.distinctBy {
@@ -451,7 +458,7 @@ internal fun SequmioVisualScenarioEditor(
                                 rowObjects.forEachIndexed { i, row ->
                                     if (i > index && row.optString("step_id").isNotBlank()) {
                                         TextButton(onClick = { updateParam(key, row.optString("step_id")); open = false }) {
-                                            Text("Step ${i + 1} · " + StepUi.title(row.optString("action")))
+                                            Text("Step ${i + 1} · " + StepUi.title(StepUi.editorAction(row)))
                                         }
                                     }
                                 }
@@ -496,7 +503,7 @@ internal fun SequmioVisualScenarioEditor(
                         Text(if (showAdvanced) "Hide advanced settings" else "Advanced settings")
                     }
                     if (showAdvanced) {
-                        if (StepUi.requiresElement(action)) {
+                        if (StepUi.requiresElement(action) && !positionOnly) {
                             SmartField("View ID", selector.optString("view_id")) { updateSelector("view_id", it) }
                             SmartField("Visible text", selector.optString("text")) { updateSelector("text", it) }
                             SmartField("Content description", selector.optString("content_desc")) { updateSelector("content_desc", it) }
@@ -506,7 +513,8 @@ internal fun SequmioVisualScenarioEditor(
                         if (action == "CLICK") {
                             val f = step.optJSONObject("fallback_coords") ?: JSONObject()
                             listOf("x_percent", "y_percent").forEach { field ->
-                                SmartField(if (field == "x_percent") "Fallback X (0–1)" else "Fallback Y (0–1)",
+                                SmartField(if (positionOnly) (if (field == "x_percent") "Position X (0–1)" else "Position Y (0–1)")
+                                    else (if (field == "x_percent") "Fallback X (0–1)" else "Fallback Y (0–1)"),
                                     if (f.has(field)) f.optString(field) else "", numeric = true) { raw ->
                                     change(index) {
                                         val coords = it.optJSONObject("fallback_coords") ?: JSONObject()

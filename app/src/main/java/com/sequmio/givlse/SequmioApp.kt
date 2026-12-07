@@ -705,7 +705,7 @@ internal fun SequmioApp(
                         page = Page.MY_APP
                     },
                     onBack = { page = Page.MY_APP },
-                    onPick = { callback ->
+                    onPick = { positionOnly, callback ->
                         val target = apps.firstOrNull { it.packageName == ownAppDraft.packageName }
                         when {
                             active -> "Stop the current run first."
@@ -715,7 +715,7 @@ internal fun SequmioApp(
                             else -> {
                                 val service = CycleAccessibilityService.instance
                                 if (service == null) RUNNER_DISCONNECTED_MESSAGE
-                                else service.startElementPicker(target, callback)
+                                else service.startElementPicker(target, positionOnly, callback)
                             }
                         }
                     },

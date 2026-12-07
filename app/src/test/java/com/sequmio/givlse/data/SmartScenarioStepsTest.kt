@@ -23,6 +23,20 @@ class SmartScenarioStepsTest {
     @Test fun blankNewClickCannotSilentlyTapCenter() {
         assertEquals("Choose an element",SmartScenarioSteps.warning(SmartScenarioSteps.newStep("CLICK")))
     }
+    @Test fun tapPositionUsesLegacyClickWireFormatWithoutSelector() {
+        val blank = SmartScenarioSteps.newStep(SmartScenarioSteps.TAP_POSITION)
+        assertEquals("CLICK", blank.getString("action"))
+        assertEquals("Choose a screen position", SmartScenarioSteps.warning(blank))
+        val selected = SmartScenarioSteps.replacePosition(blank.put("selector", JSONObject().put("view_id", "pkg:id/surface")), .23, .81)
+        assertFalse(selected.has("selector"))
+        assertEquals(SmartScenarioSteps.TAP_POSITION, SmartScenarioSteps.editorAction(selected))
+        assertNull(SmartScenarioSteps.warning(selected))
+        assertEquals(.23, selected.getJSONObject("fallback_coords").getDouble("x_percent"), 0.00001)
+        assertEquals(.81, selected.getJSONObject("fallback_coords").getDouble("y_percent"), 0.00001)
+        assertTrue(runCatching { SmartScenarioSteps.replacePosition(blank, 1.0, .5) }.isFailure)
+        selected.put("selector", JSONObject().put("view_id", "pkg:id/surface"))
+        assertNotNull(SmartScenarioSteps.warning(selected))
+    }
     @Test fun recordedTextPlaceholderNeedsEditing() {
         val step = SmartScenarioSteps.newStep("INPUT_TEXT")
             .put("selector",JSONObject().put("view_id","pkg:id/input"))

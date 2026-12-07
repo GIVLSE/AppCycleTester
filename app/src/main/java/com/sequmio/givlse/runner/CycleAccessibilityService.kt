@@ -137,14 +137,14 @@ class CycleAccessibilityService : AccessibilityService() {
         session?.cancel(notify)
     }
 
-    fun startElementPicker(target: InstalledApp, onSelected: (PickedElement?) -> Unit): String? {
+    fun startElementPicker(target: InstalledApp, positionOnly: Boolean = false, onSelected: (PickedElement?) -> Unit): String? {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (instance !== this || !hasSystemConnection()) return "Runner service is disconnected"
         if (!store.accessConsentGiven()) return "Review and accept the updated Accessibility disclosure"
         if (phase == RunPhase.RUNNING || phase == RunPhase.PAUSED || recorder != null)
             return "Stop the running test or recording first"
         if (elementPicker != null) return "Element picker is already open"
-        val session = VisualElementPicker(this, target, false) { picked, _ ->
+        val session = VisualElementPicker(this, target, false, positionOnly) { picked, _ ->
             elementPicker = null
             onSelected(picked)
             if (!destroying && !destroyed) runCatching {

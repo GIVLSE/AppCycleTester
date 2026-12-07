@@ -44,6 +44,7 @@ internal class VisualElementPicker(
     private val service: AccessibilityService,
     private val app: InstalledApp,
     private val verification: Boolean,
+    private val positionOnly: Boolean = false,
     private val onResult: (PickedElement?, String?) -> Unit
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -98,9 +99,9 @@ internal class VisualElementPicker(
     fun startNavigation(): String? = try {
         val root = panel()
         val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-        val status = label("Navigate to the element")
+        val status = label(if (positionOnly) "Navigate to the screen position" else "Navigate to the element")
         root.addView(status)
-        row.addView(button("Pick element") {
+        row.addView(button(if (positionOnly) "Pick position" else "Pick element") {
             if (!showSelection()) status.text = "Open " + app.label + " and try again."
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -156,10 +157,27 @@ internal class VisualElementPicker(
             (c.bounds.centerY().toDouble() / metrics.heightPixels.coerceAtLeast(1)).coerceIn(0.0, 1.0),
             c.text, c.enabled, c.editable)
     }
+    private fun targetBounds(): Rect? = runCatching {
+        val root = service.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != app.packageName) return null
+        Rect().apply { root.getBoundsInScreen(this) }.takeUnless { it.isEmpty }
+    }.getOrNull()
+
+    private fun positionAt(rawX: Float, rawY: Float): PickedElement? {
+        val bounds = targetBounds() ?: return null
+        val metrics = service.resources.displayMetrics
+        if (metrics.widthPixels <= 0 || metrics.heightPixels <= 0 ||
+            rawX < 0f || rawY < 0f || rawX >= metrics.widthPixels || rawY >= metrics.heightPixels ||
+            !bounds.contains(rawX.toInt(), rawY.toInt())) return null
+        return PickedElement(label = "Screen position", x = rawX.toDouble() / metrics.widthPixels,
+            y = rawY.toDouble() / metrics.heightPixels)
+    }
+
     fun showSelection(): Boolean {
         if (finished) return false
-        val all = runCatching { candidates() }.getOrDefault(emptyList())
-        if (all.isEmpty()) return false
+        val all = if (positionOnly) emptyList() else runCatching { candidates() }.getOrDefault(emptyList())
+        if (positionOnly) { if (targetBounds() == null) return false }
+        else if (all.isEmpty()) return false
         return try {
             val frame = FrameLayout(service)
             var picked: PickedElement? = null
@@ -175,20 +193,28 @@ internal class VisualElementPicker(
                     paint.color = Color.rgb(56, 220, 205)
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = dp(3).toFloat()
-                    c.drawRect(local, paint)
+                    if (positionOnly) {
+                        c.drawCircle(local.exactCenterX(), local.exactCenterY(), dp(14).toFloat(), paint)
+                        c.drawLine(local.centerX() - dp(20).toFloat(), local.exactCenterY(), local.centerX() + dp(20).toFloat(), local.exactCenterY(), paint)
+                        c.drawLine(local.exactCenterX(), local.centerY() - dp(20).toFloat(), local.exactCenterX(), local.centerY() + dp(20).toFloat(), paint)
+                    } else c.drawRect(local, paint)
                 }
                 override fun onTouchEvent(e: MotionEvent): Boolean {
                     if (e.action == MotionEvent.ACTION_UP) {
                         val candidate = all.filter { it.bounds.contains(e.rawX.toInt(), e.rawY.toInt()) }
                             .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
-                        picked = candidate?.let { select(it, all) }
-                        highlight = candidate?.bounds
+                        picked = if (positionOnly) positionAt(e.rawX, e.rawY) else candidate?.let { select(it, all) }
+                        highlight = if (positionOnly) picked?.let {
+                            Rect(e.rawX.toInt() - 1, e.rawY.toInt() - 1, e.rawX.toInt() + 1, e.rawY.toInt() + 1)
+                        } else candidate?.bounds
                         invalidate()
                         options.removeAllViews()
                         options.visibility = View.VISIBLE
                         val element = picked
-                        options.addView(label(if (element == null) "No accessible element here. Try another."
-                            else "Selected: " + element.label))
+                        options.addView(label(if (element == null) {
+                            if (positionOnly) "Choose a point inside " + app.label else "No accessible element here. Try another."
+                        } else if (positionOnly) "Selected position: " + (element.x * 100).toInt() + "%, " + (element.y * 100).toInt() + "%"
+                        else "Selected: " + element.label))
                         if (element != null) {
                             if (verification) {
                                 if (!element.hasSelector()) {
@@ -201,7 +227,11 @@ internal class VisualElementPicker(
                                     options.addView(button("Element is enabled") { complete(element, "ASSERT_ENABLED") })
                                     options.addView(button("Screen marker is visible") { complete(element, "ASSERT_SCREEN") })
                                 }
-                            } else options.addView(button("Use selected element") { complete(element, null) })
+                            } else if (positionOnly) options.addView(button("Use selected position") {
+                                val metrics = service.resources.displayMetrics
+                                val checked = positionAt((element.x * metrics.widthPixels).toFloat(), (element.y * metrics.heightPixels).toFloat())
+                                if (checked == null) cancel() else complete(element, null)
+                            }) else options.addView(button("Use selected element") { complete(element, null) })
                         }
                         options.addView(button("Cancel") { cancel() })
                     }
@@ -211,7 +241,7 @@ internal class VisualElementPicker(
             frame.addView(canvas, FrameLayout.LayoutParams(-1, -1))
             val top = panel()
             val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(label("Tap an element to select"), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(if (positionOnly) "Tap any screen point" else "Tap an element to select"), LinearLayout.LayoutParams(0, -2, 1f))
             var controlsAtTop = true
             row.addView(button("Move") {
                 controlsAtTop = !controlsAtTop

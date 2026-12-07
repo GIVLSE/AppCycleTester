@@ -1,6 +1,11 @@
 package com.sequmio.givlse.runner
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import com.sequmio.givlse.data.SmartScenarioSteps
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
@@ -49,6 +54,8 @@ class AccessibilityEventRecorder(
     private val steps = JSONArray()
     private var overlay: LinearLayout? = null
     private var picker: VisualElementPicker? = null
+    private var positionTapPending = false
+    private val handler = Handler(Looper.getMainLooper())
     private var paused = false
     private var stopped = false
     private var lastEventAt = 0L
@@ -102,9 +109,18 @@ class AccessibilityEventRecorder(
             isAllCaps = false
             setOnClickListener { pickVerification() }
         }
-        root.addView(check)
-        root.addView(pause)
-        root.addView(stop)
+        val tap = Button(service).apply {
+            this.text = "Tap"
+            isAllCaps = false
+            setOnClickListener { pickPosition() }
+        }
+        for (control in listOf(tap, check, pause, stop)) {
+            control.minWidth = 0
+            control.minimumWidth = 0
+            control.setPadding(4, 0, 4, 0)
+            control.textSize = 12f
+            root.addView(control, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         val args = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -119,8 +135,70 @@ class AccessibilityEventRecorder(
         overlay = root
     }
 
+    /** Explicit one-shot position pick; no raw touch monitoring. Replay once while recording. */
+    private fun pickPosition() {
+        if (stopped || paused || picker != null || positionTapPending || steps.length() >= 50) return
+        val pickedAt = SystemClock.uptimeMillis()
+        togglePause()
+        overlay?.visibility = android.view.View.GONE
+        fun restore() {
+            positionTapPending = false
+            if (stopped) return
+            overlay?.visibility = android.view.View.VISIBLE
+            if (paused) togglePause()
+            RecorderRuntime.set(RecorderState(recording = true, paused = paused,
+                stepCount = steps.length(), message = "Recording " + app.label))
+        }
+        val session = VisualElementPicker(service, app, false, positionOnly = true) { element, _ ->
+            picker = null
+            if (stopped || element == null) { restore(); return@VisualElementPicker }
+            positionTapPending = true
+            var completed = false
+            fun finish(success: Boolean) {
+                if (completed) return
+                completed = true
+                if (!stopped && success && steps.length() < 50) {
+                    val step = SmartScenarioSteps.replacePosition(SmartScenarioSteps.newStep(SmartScenarioSteps.TAP_POSITION), element.x, element.y)
+                        .put("order", steps.length() + 1)
+                        .put("delay_before_ms", if (lastEventAt == 0L) 500L else (pickedAt - lastEventAt).coerceIn(0L, 30_000L))
+                    steps.put(step)
+                    lastEventAt = pickedAt
+                    labelView?.text = "REC ● " + steps.length()
+                } else if (!stopped && !success) {
+                    android.widget.Toast.makeText(service, "Tap was not delivered to the target app.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                restore()
+            }
+            // Remove picker/recorder overlay before sending the user-selected gesture.
+            handler.postDelayed({
+                if (stopped || !positionTapPending) { finish(false); return@postDelayed }
+                val root = service.rootInActiveWindow
+                val metrics = service.resources.displayMetrics
+                val x = (element.x * metrics.widthPixels).toFloat()
+                val y = (element.y * metrics.heightPixels).toFloat()
+                val bounds = Rect()
+                root?.getBoundsInScreen(bounds)
+                if (root?.packageName?.toString() != app.packageName || !bounds.contains(x.toInt(), y.toInt())) {
+                    finish(false); return@postDelayed
+                }
+                val accepted = runCatching {
+                    val path = Path().apply { moveTo(x, y) }
+                    val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, 90L)).build()
+                    service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) { finish(true) }
+                        override fun onCancelled(gestureDescription: GestureDescription?) { finish(false) }
+                    }, handler)
+                }.getOrDefault(false)
+                if (!accepted) finish(false)
+                else handler.postDelayed({ finish(false) }, 2000L)
+            }, 100L)
+        }
+        picker = session
+        if (!session.showSelection()) session.cancel()
+    }
+
     private fun pickVerification() {
-        if (stopped || picker != null || steps.length() >= 50) return
+        if (stopped || picker != null || positionTapPending || steps.length() >= 50) return
         val wasPaused = paused
         val pickedAt = SystemClock.uptimeMillis()
         if (!paused) togglePause()
@@ -169,7 +247,7 @@ class AccessibilityEventRecorder(
     }
 
     fun onEvent(event: AccessibilityEvent) {
-        if (stopped || paused || picker != null || event.packageName?.toString() != app.packageName) return
+        if (stopped || paused || picker != null || positionTapPending || event.packageName?.toString() != app.packageName) return
         if (steps.length() >= 50) { stop(); return }
         val type = event.eventType
         if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
