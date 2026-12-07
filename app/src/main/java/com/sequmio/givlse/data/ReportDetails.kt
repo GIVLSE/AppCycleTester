@@ -18,6 +18,7 @@ object StepOutcome {
         "INPUT_TEXT" -> "Test input accepted"
         "SYSTEM_BACK" -> "Back action accepted"
         "WAIT" -> "Configured wait completed"
+        ScenarioCodec.MANUAL_TEST -> "Required manual foreground duration completed; no automated functional assertion"
         else -> "Action completed"
     }
     fun passed(action: String): String = expected(action)

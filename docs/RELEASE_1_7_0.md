@@ -22,3 +22,9 @@
 - Previously published: Unpublish first, then archive the server listing transactionally as its owner before deleting the local template. Retain ownership, scenario versions, memberships, comments and QA reports; allow later publication without version reset. On 1.7.0 restore, archived cloud copies are skipped/removed; fresh local-only drafts for the same package remain possible.
 - Deploy updated Firestore rules before enabling cloud archive in production. Until deployment, archive failure is shown and local draft is retained. Older clients do not understand archived status and may still display the private listing in My App; upgrade those devices to 1.7.0.
 - Unit and Firestore emulator coverage added; device/CI verification pending. Package/link mismatch validation is a separate issue.
+
+## Manual test cases
+- My App > Add test case offers Auto test (existing Recorder) or Manual test (1–5 whole minutes). Manual cases can be edited and deleted in the existing list. Mixed cases run in their saved order via the same scenario queue.
+- MANUAL_TEST is a dedicated single-step case; normal automated cases still require assertions. Manual duration counts consecutive eligible foreground samples, never sends gestures, and does not claim a functional verdict. PASS means the required foreground duration was completed; reports and logs explicitly identify this limited meaning.
+- Floating indicator shows MANUAL TEST and remaining time; existing target interruptions, overall limit, stop and recovery apply. Manual case timeout has a safe minimum independent of a shorter auto timeout. Explicit plan repeats repeat manual cases too; no separate calendar-day enforcement.
+- Existing auto-only JSON remains unchanged. Older clients reject MANUAL_TEST as unknown: upgrade testers before publishing mixed/manual suites. No new Firestore rules, indices or permissions. Device verification and CI pending.

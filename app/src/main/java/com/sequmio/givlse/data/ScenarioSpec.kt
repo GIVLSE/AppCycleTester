@@ -21,17 +21,24 @@ data class ScenarioSpec(
     val suite: String = "SMOKE",
     val version: Int = 1,
     val regressionApproved: Boolean = false
-)
+) {
+    val isManual: Boolean get() = steps.singleOrNull()?.action == ScenarioCodec.MANUAL_TEST
+    /** Manual duration is a minimum foreground requirement, not an auto-action timeout. */
+    fun timeoutSeconds(override: Int): Int = if (isManual)
+        maxOf(com.sequmio.givlse.model.ExecutionPolicy.timeout(totalDurationSec, 0), override)
+    else com.sequmio.givlse.model.ExecutionPolicy.timeout(totalDurationSec, override)
+}
 
 /**
  * Strict, data-only JSON scenario. Never executes code loaded from the network.
  * Only known deterministic Android UI actions are accepted.
  */
 object ScenarioCodec {
+    const val MANUAL_TEST = "MANUAL_TEST"
     val allowedSuites = setOf("SMOKE", "REGRESSION", "FEATURE")
     val assertionActions = setOf("ASSERT_EXISTS", "ASSERT_NOT_EXISTS",
         "ASSERT_TEXT", "ASSERT_ENABLED", "ASSERT_SCREEN")
-    private val actions = setOf("WAIT","CLICK","SWIPE","INPUT_TEXT","SYSTEM_BACK") +
+    private val actions = setOf("WAIT","CLICK","SWIPE","INPUT_TEXT","SYSTEM_BACK", MANUAL_TEST) +
         assertionActions + ConditionalSteps.actions
 
     /** Legacy scenarios retain the original five-second assertion retry window. */
@@ -102,6 +109,11 @@ object ScenarioCodec {
             val selector = step.optJSONObject("selector")
             val fallback = step.optJSONObject("fallback_coords")
             when (action) {
+                MANUAL_TEST -> require(rows.length() == 1 && duration in 60..300 && duration % 60 == 0 &&
+                    execution.optDouble("total_duration_sec") == duration.toDouble() &&
+                    !execution.optBoolean("loop_steps", false) && delay == 0L &&
+                    !step.optBoolean("optional", false) && !step.has("selector") && !step.has("fallback_coords") &&
+                    params.length() == 0) { "Manual test requires one dedicated step and 1–5 whole minutes" }
                 "WAIT" -> require(params.optLong("duration_ms", 0) in 100..30_000) {
                     "WAIT duration must be 100–30,000 ms"
                 }
@@ -155,7 +167,8 @@ object ScenarioCodec {
             steps.add(ScenarioStep(action, delay, params, selector, fallback,
                 step.optBoolean("optional", false), step.optString("step_id")))
         }
-        require(steps.any { it.action in assertionActions }) {
+        val manual = steps.singleOrNull()?.action == MANUAL_TEST
+        require(manual || steps.any { it.action in assertionActions }) {
             "Add an expected-result assertion; actions alone are not a QA test"
         }
         ConditionalSteps.validate(steps)
@@ -166,6 +179,7 @@ object ScenarioCodec {
         require(suite in allowedSuites) { "Unsupported test suite" }
         require(version in 1..1000000) { "Scenario version must be positive" }
         val approved = meta.optBoolean("regression_approved", false)
+        require(!manual || suite != "REGRESSION") { "Manual tests cannot be approved as automated regression tests" }
         require(suite != "REGRESSION" || approved) {
             "Regression suite needs explicit approval after a real local PASS"
         }
@@ -182,6 +196,33 @@ object ScenarioCodec {
         c != null && c.has("x_percent") && c.has("y_percent") &&
             c.optDouble("x_percent") in 0.0..1.0 &&
             c.optDouble("y_percent") in 0.0..1.0
+
+    fun isManualCase(raw: String): Boolean = runCatching {
+        JSONObject(raw).optJSONArray("steps")?.optJSONObject(0)?.optString("action") == MANUAL_TEST
+    }.getOrDefault(false)
+
+    fun manualCase(packageName: String, name: String, minutes: Int): String {
+        require(minutes in 1..5) { "Choose 1–5 minutes" }
+        val root = JSONObject()
+            .put("schema_version", 1)
+            .put("meta", JSONObject().put("name", name.take(120)).put("suite", "FEATURE").put("version", 1))
+            .put("target", JSONObject().put("package_name", packageName))
+            .put("execution", JSONObject().put("total_duration_sec", minutes * 60).put("loop_steps", false))
+            .put("steps", JSONArray().put(JSONObject().put("order", 1).put("action", MANUAL_TEST)))
+        return root.toString().also { parse(it, packageName) }
+    }
+
+    fun changeManualDuration(raw: String, packageName: String, minutes: Int): String {
+        require(minutes in 1..5)
+        val spec = parse(raw, packageName)
+        require(spec.isManual)
+        if (spec.totalDurationSec == minutes * 60) return raw
+        val root = JSONObject(raw)
+        root.getJSONObject("execution").put("total_duration_sec", minutes * 60)
+        val meta = root.getJSONObject("meta")
+        meta.put("version", spec.version + 1)
+        return root.toString().also { parse(it, packageName) }
+    }
 
     fun starter(packageName: String): String {
         val data = JSONObject()

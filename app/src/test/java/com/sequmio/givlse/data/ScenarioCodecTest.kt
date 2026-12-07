@@ -114,6 +114,26 @@ class ScenarioCodecTest {
         }
     }
 
+    @Test fun manualCaseIsValidWithoutArtificialAssertionAndKeepsMixedOrder() {
+        val manual = ScenarioCodec.manualCase(pkg, "Manual Test 1", 3)
+        val auto = scenario(click(), assertion())
+        val cases = ScenarioCodec.parseAll(ScenarioCodec.compose(listOf(auto, manual, auto)), pkg)
+        assertEquals(listOf(false, true, false), cases.map { it.isManual })
+        assertEquals(180, cases[1].totalDurationSec)
+        assertTrue(cases[1].timeoutSeconds(10) > 180)
+        assertEquals(2, ScenarioCodec.parse(ScenarioCodec.changeManualDuration(manual,pkg,5),pkg).version)
+        assertEquals(300, ScenarioCodec.parse(ScenarioCodec.changeManualDuration(manual,pkg,5),pkg).totalDurationSec)
+    }
+    @Test fun invalidManualAndAutoWithoutAssertionAreRejected() {
+        for (minutes in listOf(0,6)) assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.manualCase(pkg,"Manual",minutes)
+        }
+        val root = JSONObject(ScenarioCodec.manualCase(pkg,"Manual",1))
+        root.getJSONArray("steps").put(click())
+        assertThrows(IllegalArgumentException::class.java) { ScenarioCodec.parse(root.toString(),pkg) }
+        assertThrows(IllegalArgumentException::class.java) { ScenarioCodec.parse(scenario(click()),pkg) }
+    }
+
     @Test fun forbidsScenarioTargetingOtherPackage() {
         assertThrows(IllegalArgumentException::class.java) {
             ScenarioCodec.parse(scenario(click(), packageName = "com.other.app"), pkg)

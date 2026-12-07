@@ -44,6 +44,9 @@ class ScenarioPlayer(
     val currentStepNumber: Int get() = if (stepCount == 0) 0 else (current + 1).coerceAtMost(stepCount)
     private var stepStartedAt = 0L
     private var pending: Runnable? = null
+    private val manualClock = ManualTestClock(scenario.totalDurationSec * 1000L)
+    val manualRemainingSeconds: Long? get() = if (scenario.isManual) (manualClock.remainingMs + 999L) / 1000L else null
+    fun foregroundLost() { manualClock.interrupt() }
 
     /** Terminal interruption; never replay a partially executed gesture. */
     fun interrupt(status: String, reason: String) {
@@ -118,6 +121,7 @@ class ScenarioPlayer(
         }
         when (step.action) {
             in ConditionalSteps.actions -> evaluateCondition(step)
+            ScenarioCodec.MANUAL_TEST -> pollManual(step)
             "WAIT" -> later(step.params.optLong("duration_ms", 500)) { complete(step) }
             "SYSTEM_BACK" -> {
                 if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
@@ -365,6 +369,19 @@ class ScenarioPlayer(
         } else {
             fail(step, message)
         }
+    }
+
+    private fun pollManual(step: ScenarioStep) {
+        if (stopped) return
+        manualClock.sample(SystemClock.elapsedRealtime(), mayRun() && isCorrectForeground())
+        if (manualClock.remainingMs == 0L) {
+            record(step, "PASS", "Manual foreground duration fulfilled; functionality not automatically verified",
+                "Required foreground time completed; no automated UI verdict")
+            onStep("Manual test duration completed: " + scenario.name)
+            current++
+            stepStartedAt = 0L
+            advance()
+        } else later(250L) { pollManual(step) }
     }
 
     private fun complete(step: ScenarioStep) {

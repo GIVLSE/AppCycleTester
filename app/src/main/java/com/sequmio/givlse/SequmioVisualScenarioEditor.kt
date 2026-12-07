@@ -60,6 +60,22 @@ internal fun SequmioVisualScenarioEditor(
     onCancelPick: () -> Unit,
     onRun: (MyAppDraft) -> String?
 ) {
+    if (ScenarioCodec.isManualCase(initial.scenarioJson)) {
+        val spec = remember(initial.scenarioJson, initial.packageName) {
+            runCatching { ScenarioCodec.parse(initial.scenarioJson, initial.packageName) }.getOrNull()
+        }
+        if (spec == null) {
+            Column(Modifier.padding(20.dp)) {
+                SeqTopBar("Manual test", onBack)
+                Text("Invalid manual test. Delete and recreate it.", color = SeqColors.Error)
+            }
+        } else {
+            ManualTestDurationDialog(spec.totalDurationSec / 60, spec.name, onCancel = onBack,
+                onConfirm = { minutes -> onSave(initial.copy(scenarioJson =
+                    ScenarioCodec.changeManualDuration(initial.scenarioJson, initial.packageName, minutes))) })
+        }
+        return
+    }
     val parsed = remember(initial.scenarioJson) {
         runCatching { JSONObject(initial.scenarioJson) }.getOrElse { JSONObject() }
     }

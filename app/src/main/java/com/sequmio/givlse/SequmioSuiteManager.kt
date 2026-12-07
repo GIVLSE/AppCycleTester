@@ -40,8 +40,7 @@ internal fun SequmioSuiteManager(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         SeqTopBar("Test Suites", onBack)
-        Text("Organize tests around actual user behavior. Each scenario should include " +
-            "at least one verification of the expected result.",
+        Text("Automated tests need a verification; manual tests use a required foreground duration.",
             color = SeqColors.Muted, fontSize = 13.sp)
         Text("Cases " + cases.size + "/12", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SeqPrimaryButton("+ Create test case", onClick = {
@@ -70,7 +69,8 @@ internal fun SequmioSuiteManager(
             val version = meta?.optInt("version", 1) ?: 1
             val spec = runCatching { ScenarioCodec.parse(json, initial.packageName) }
             val validated = spec.isSuccess
-            val completed = if (validated) {
+            val manual = ScenarioCodec.isManualCase(json)
+            val completed = if (validated && !manual) {
                 reportStore.recent().any { run ->
                     if (run.status != "PASS") false
                     else {
@@ -98,14 +98,14 @@ internal fun SequmioSuiteManager(
                 Column(Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(suite + " · Case version " + version +
+                    Text((if (manual) "Manual test · " + (spec.getOrNull()?.totalDurationSec?.div(60) ?: 0) + " min" else suite) + " · Case version " + version +
                         if (validated) " · Valid" else " · Needs verification step",
                         color = if (validated) SeqColors.Success else SeqColors.Error,
                         fontSize = 12.sp)
                     if (completed) Text("Local PASS verified for this scenario version",
                         color = SeqColors.Success, fontSize = 12.sp)
                     SeqTextButton(onClick = { onEdit(index) }) { Text("Edit test case →") }
-                    if (suite != "REGRESSION") {
+                    if (!manual && suite != "REGRESSION") {
                         SeqTextButton(
                             onClick = {
                                 val modified = JSONObject(json)
