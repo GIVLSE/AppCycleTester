@@ -158,8 +158,8 @@ internal class VisualElementPicker(
             c.text, c.enabled, c.editable)
     }
     private fun targetBounds(): Rect? = runCatching {
-        val root = service.rootInActiveWindow ?: return null
-        if (root.packageName?.toString() != app.packageName) return null
+        val root = service.rootInActiveWindow ?: return@runCatching null
+        if (root.packageName?.toString() != app.packageName) return@runCatching null
         Rect().apply { root.getBoundsInScreen(this) }.takeUnless { it.isEmpty }
     }.getOrNull()
 

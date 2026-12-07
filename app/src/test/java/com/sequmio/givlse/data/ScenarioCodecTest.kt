@@ -91,6 +91,29 @@ class ScenarioCodecTest {
         assertEquals("CLICK", spec.steps.first().action)
     }
 
+    @Test fun coordinateOnlyClickRequiresValidPointAndNoSelector() {
+        val blank = SmartScenarioSteps.newStep(SmartScenarioSteps.TAP_POSITION)
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(blank, assertion()), pkg)
+        }
+        val step = SmartScenarioSteps.replacePosition(blank, .4, .7)
+        val parsed = ScenarioCodec.parse(scenario(step, assertion()), pkg).steps.first()
+        assertEquals("CLICK", parsed.action)
+        assertNull(parsed.selector)
+        assertEquals(.7, parsed.fallback!!.getDouble("y_percent"), .00001)
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(step), pkg)
+        }
+        val mixed = JSONObject(step.toString()).put("selector", JSONObject().put("text", "Start"))
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(mixed, assertion()), pkg)
+        }
+        step.getJSONObject("fallback_coords").put("y_percent", 1.0)
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(step, assertion()), pkg)
+        }
+    }
+
     @Test fun forbidsScenarioTargetingOtherPackage() {
         assertThrows(IllegalArgumentException::class.java) {
             ScenarioCodec.parse(scenario(click(), packageName = "com.other.app"), pkg)

@@ -3,6 +3,7 @@ package com.sequmio.givlse.runner
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
@@ -165,7 +166,8 @@ class ScenarioPlayer(
                     val y = step.fallback.optDouble("y_percent", Double.NaN)
                     gesture(x, y, x, y, 90L,
                         onSuccess = { complete(step) },
-                        onFail = { fail(step, "Tap gesture rejected by Android") })
+                        onFail = { fail(step, "Tap gesture rejected by Android or outside target window") },
+                        positionOnly = step.params.optBoolean("position_only"))
                 } else retryMissing(step, "Click target not found or not clickable")
             }
             "SWIPE" -> {
@@ -303,10 +305,12 @@ class ScenarioPlayer(
 
     private fun gesture(
         startX: Double, startY: Double, endX: Double, endY: Double, duration: Long,
-        onSuccess: () -> Unit, onFail: () -> Unit
+        onSuccess: () -> Unit, onFail: () -> Unit, positionOnly: Boolean = false
     ) {
         if (!mayRun()) { onFail(); return }
         val metrics = service.resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
         val path = Path().apply {
             moveTo((startX * metrics.widthPixels).toFloat(),
                 (startY * metrics.heightPixels).toFloat())
@@ -321,6 +325,17 @@ class ScenarioPlayer(
         fun dispatch() {
             if (stopped) return
             if (!mayRun()) { onGestureState(false); onFail(); return }
+            if (positionOnly) {
+                val root = service.rootInActiveWindow
+                val bounds = Rect()
+                root?.getBoundsInScreen(bounds)
+                val now = service.resources.displayMetrics
+                if (root?.packageName?.toString() != scenario.packageName ||
+                    now.widthPixels != width || now.heightPixels != height ||
+                    !bounds.contains((startX * width).toInt(), (startY * height).toInt())) {
+                    onGestureState(false); onFail(); return
+                }
+            }
             val accepted = try {
                 service.dispatchGesture(builder.build(),
                     object : AccessibilityService.GestureResultCallback() {
