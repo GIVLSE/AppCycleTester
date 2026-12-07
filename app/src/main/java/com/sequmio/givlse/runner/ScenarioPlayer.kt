@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import com.sequmio.givlse.data.ConditionalSteps
 import com.sequmio.givlse.data.ScenarioSpec
 import com.sequmio.givlse.data.ScenarioCodec
 import com.sequmio.givlse.data.ScenarioStep
@@ -115,6 +116,7 @@ class ScenarioPlayer(
             onStepStarted()
         }
         when (step.action) {
+            in ConditionalSteps.actions -> evaluateCondition(step)
             "WAIT" -> later(step.params.optLong("duration_ms", 500)) { complete(step) }
             "SYSTEM_BACK" -> {
                 if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
@@ -195,6 +197,74 @@ class ScenarioPlayer(
             }
             else -> fail(step, "Unsupported UI action")
         }
+    }
+
+    /** Null means an unavailable/incomplete UI snapshot, never a negative match. */
+    private fun probeCondition(step: ScenarioStep): Boolean? {
+        val root = service.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != scenario.packageName) return null
+        val selector = step.selector ?: return null
+        val id = selector.optString("view_id")
+        val text = selector.optString("text")
+        val desc = selector.optString("content_desc")
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.addLast(root)
+        var seen = 0
+        var incomplete = false
+        while (queue.isNotEmpty() && seen++ < 1000) {
+            val node = queue.removeFirst()
+            if (!node.isPassword && node.isVisibleToUser &&
+                node.packageName?.toString() == scenario.packageName &&
+                ((id.isNotBlank() && node.viewIdResourceName == id) ||
+                    (text.isNotBlank() && node.text?.toString()?.equals(text, true) == true) ||
+                    (desc.isNotBlank() && node.contentDescription?.toString()?.equals(desc, true) == true))) return true
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i)
+                if (child == null) incomplete = true else queue.addLast(child)
+            }
+        }
+        return if (incomplete || queue.isNotEmpty()) null else false
+    }
+
+    private fun evaluateCondition(step: ScenarioStep) {
+        val present = probeCondition(step)
+        if (present != true && SystemClock.elapsedRealtime() - stepStartedAt <
+            ScenarioCodec.assertionTimeoutMs(step.params)) {
+            later(250) { execute(step) }
+            return
+        }
+        if (present == null || !mayRun()) {
+            fail(step, "Condition could not inspect target UI")
+            return
+        }
+        val condition = if (step.action == "IF_EXISTS") present else !present
+        val target = ConditionalSteps.outcome(scenario.steps, current, condition)
+        val result = if (condition) "TRUE" else "FALSE"
+        if (target == null) {
+            val failedIndex = current + 1
+            val message = "Condition $result; configured branch fails test"
+            record(step, "FAIL", message)
+            onStep("Step $failedIndex: $message")
+            current++
+            stepStartedAt = 0L
+            interrupt("FAIL", "Not executed after configured condition failure")
+            onFailureEvidence(failedIndex) { onFailure(message) }
+            return
+        }
+        val origin = current + 1
+        val destination = if (target == scenario.steps.size) "end" else "step ${target + 1}"
+        val message = "Condition $result; continue to $destination"
+        record(step, "PASS", message, message)
+        onStep("Step $origin: $message")
+        current++
+        stepStartedAt = 0L
+        while (current < target) {
+            val skipped = "Skipped by condition at step $origin"
+            record(scenario.steps[current], "SKIPPED", skipped, skipped, "CONDITION_SKIPPED")
+            onStep("Step ${current + 1}: $skipped")
+            current++
+        }
+        advance()
     }
 
     private fun isCorrectForeground(): Boolean =
@@ -314,7 +384,8 @@ class ScenarioPlayer(
         }
     }
 
-    private fun record(step: ScenarioStep, status: String, message: String) {
+    private fun record(step: ScenarioStep, status: String, message: String,
+        actual: String? = null, code: String? = null) {
         onResult(StepExecutionResult(
             scenarioName = scenario.name,
             suite = scenario.suite,
@@ -327,8 +398,8 @@ class ScenarioPlayer(
             message = message.take(220),
             at = System.currentTimeMillis(),
             expectedResult = StepOutcome.expected(step.action),
-            actualResult = if (status == "PASS") StepOutcome.passed(step.action) else message.take(220),
-            errorCode = if (status == "PASS") "" else if (status == "FAIL" && step.action.startsWith("ASSERT_"))
+            actualResult = actual ?: if (status == "PASS") StepOutcome.passed(step.action) else message.take(220),
+            errorCode = code ?: if (status == "PASS") "" else if (status == "FAIL" && (step.action.startsWith("ASSERT_") || step.action in ConditionalSteps.actions))
                 "ASSERTION_NOT_MET" else "ACTION_NOT_COMPLETED"
         ))
     }

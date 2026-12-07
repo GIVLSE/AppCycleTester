@@ -26,6 +26,65 @@ class ScenarioCodecTest {
         .put("action", "ASSERT_EXISTS")
         .put("selector", JSONObject().put("view_id", "$pkg:id/ready"))
 
+    private fun condition(yes: String = ConditionalSteps.NEXT, no: String = "done"): JSONObject =
+        JSONObject().put("action", "IF_EXISTS").put("step_id", "cond")
+            .put("selector", JSONObject().put("text", "Welcome"))
+            .put("params", JSONObject().put("on_true", yes).put("on_false", no).put("timeout_ms", 3000))
+
+    @Test fun conditionalPathsResolveAndSkipForward() {
+        val spec = ScenarioCodec.parse(scenario(condition(), click().put("step_id", "tap"),
+            assertion().put("step_id", "done")), pkg)
+        assertEquals(1, ConditionalSteps.outcome(spec.steps, 0, true))
+        assertEquals(2, ConditionalSteps.outcome(spec.steps, 0, false))
+    }
+
+    @Test fun branchTargetSurvivesReorder() {
+        val spec = ScenarioCodec.parse(scenario(condition(), click().put("step_id", "tap"),
+            click().put("step_id", "other"), assertion().put("step_id", "done")), pkg)
+        assertEquals(3, ConditionalSteps.outcome(spec.steps, 0, false))
+    }
+
+    @Test fun rejectsBackwardMissingDuplicateAndOptionalConditions() {
+        for (row in listOf(condition(no = "cond"), condition(no = "missing"), condition().put("optional", true))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ScenarioCodec.parse(scenario(row, assertion().put("step_id", "done")), pkg)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(condition(), click().put("step_id", "done"),
+                assertion().put("step_id", "done")), pkg)
+        }
+    }
+
+    @Test fun rejectsSuccessfulPathBypassingRequiredVerification() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(condition(no = "end"), assertion().put("step_id", "done"),
+                click().put("step_id", "end")), pkg)
+        }
+    }
+
+    @Test fun explicitFailureBranchIsAllowed() {
+        val spec = ScenarioCodec.parse(scenario(condition(no = ConditionalSteps.FAIL),
+            assertion().put("step_id", "done")), pkg)
+        assertNull(ConditionalSteps.outcome(spec.steps, 0, false))
+    }
+
+    @Test fun missingSelectorAndInvalidTimeoutAreRejected() {
+        val missing = condition().apply { remove("selector") }
+        val timeout = condition().apply { getJSONObject("params").put("timeout_ms", 0) }
+        for (row in listOf(missing, timeout)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ScenarioCodec.parse(scenario(row, assertion().put("step_id", "done")), pkg)
+            }
+        }
+    }
+
+    @Test fun acceptsNegativeCondition() {
+        val spec = ScenarioCodec.parse(scenario(condition().put("action", "IF_NOT_EXISTS"),
+            assertion().put("step_id", "done")), pkg)
+        assertEquals("IF_NOT_EXISTS", spec.steps[0].action)
+    }
+
     @Test fun acceptsDeterministicClick() {
         val spec = ScenarioCodec.parse(scenario(click(), assertion()), pkg)
         assertEquals(pkg, spec.packageName)

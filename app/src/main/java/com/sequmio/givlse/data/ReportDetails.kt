@@ -8,6 +8,7 @@ import com.sequmio.givlse.model.RunStatus
 /** Semantically useful AR/ER without selector strings, input text or captured screen values. */
 object StepOutcome {
     fun expected(action: String): String = when (action) {
+        "IF_EXISTS", "IF_NOT_EXISTS" -> "Evaluate condition and follow configured branch"
         "ASSERT_EXISTS", "ASSERT_SCREEN" -> "Expected element visible"
         "ASSERT_NOT_EXISTS" -> "Expected element absent"
         "ASSERT_TEXT" -> "Text matches configured expectation"

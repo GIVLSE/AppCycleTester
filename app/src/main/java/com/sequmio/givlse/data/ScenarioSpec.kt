@@ -9,7 +9,8 @@ data class ScenarioStep(
     val params: JSONObject,
     val selector: JSONObject?,
     val fallback: JSONObject?,
-    val optional: Boolean
+    val optional: Boolean,
+    val id: String = ""
 )
 data class ScenarioSpec(
     val packageName: String,
@@ -31,7 +32,7 @@ object ScenarioCodec {
     val assertionActions = setOf("ASSERT_EXISTS", "ASSERT_NOT_EXISTS",
         "ASSERT_TEXT", "ASSERT_ENABLED", "ASSERT_SCREEN")
     private val actions = setOf("WAIT","CLICK","SWIPE","INPUT_TEXT","SYSTEM_BACK") +
-        assertionActions
+        assertionActions + ConditionalSteps.actions
 
     /** Legacy scenarios retain the original five-second assertion retry window. */
     fun assertionTimeoutMs(params: JSONObject): Long = params.optLong("timeout_ms", 5000L)
@@ -107,6 +108,16 @@ object ScenarioCodec {
                 "CLICK" -> require(validSelector(selector) || validCoordinates(fallback)) {
                     "CLICK requires selector or normalized coordinates"
                 }
+                in ConditionalSteps.actions -> {
+                    require(validSelector(selector) &&
+                        selector?.optString("text") != "REPLACE_WITH_VISIBLE_TEXT") {
+                        "Conditional step requires a real UI selector"
+                    }
+                    require(!params.has("timeout_ms") || params.optLong("timeout_ms", 0) in 1000L..30_000L) {
+                        "Condition timeout must be 1–30 seconds"
+                    }
+                    require(!step.optBoolean("optional", false)) { "Conditions cannot be optional" }
+                }
                 in assertionActions -> {
                     require(!params.has("timeout_ms") || params.optLong("timeout_ms", 0L) in 1000L..30_000L) {
                         "Verification timeout must be 1–30 seconds"
@@ -136,11 +147,12 @@ object ScenarioCodec {
                 ) { "SWIPE coordinates must be normalized to [0,1]" }
             }
             steps.add(ScenarioStep(action, delay, params, selector, fallback,
-                step.optBoolean("optional", false)))
+                step.optBoolean("optional", false), step.optString("step_id")))
         }
         require(steps.any { it.action in assertionActions }) {
             "Add an expected-result assertion; actions alone are not a QA test"
         }
+        ConditionalSteps.validate(steps)
         val meta = data.optJSONObject("meta") ?: JSONObject()
         val name = meta.optString("name", "Smoke test").take(120)
         val suite = meta.optString("suite", "SMOKE").uppercase()

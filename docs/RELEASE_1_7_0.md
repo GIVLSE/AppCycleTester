@@ -1,0 +1,11 @@
+# Sequmio 1.7.0 (51) — Conditional steps (development candidate)
+
+- New visual editor Condition action: IF element exists / IF element does not exist, matching accessible text, view ID or content description.
+- TRUE / FALSE branches: continue, jump forward to a stable step ID, or explicitly fail.
+- Wait 1–30 seconds for presence. A positive match selects the presence branch immediately; absence is evaluated after the timeout only on an available, complete target-app UI snapshot. Unavailable or incomplete final snapshot is BLOCKED, not FALSE.
+- Forward-only branches; invalid or deleted targets and duplicate IDs are rejected. Every successful path must contain a required assertion.
+- Existing linear scenarios remain valid; older clients reject the unknown conditional actions rather than execute them. Do not publish conditional community scenarios until affected testers upgrade to 1.7.0.
+- Conditional results use existing PASS with TRUE/FALSE in actualResult and Event Log, intentionally bypassed steps use SKIPPED / CONDITION_SKIPPED. No new Firestore reads or writes per step.
+- Recorded scenarios can be edited using the existing visual element picker and earlier recorded selectors; no automatic conditional inference in Recorder.
+- Checks remain scoped to the selected target app, not Android system dialogs or other apps. No arbitrary scripts, loops or backward jumps added.
+- Physical-device acceptance pending; known 1.6.0 Automatic Return issue not addressed in this feature.
