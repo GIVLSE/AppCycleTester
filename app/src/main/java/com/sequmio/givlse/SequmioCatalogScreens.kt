@@ -614,6 +614,7 @@ internal fun SequmioDeveloperApp(
     onPublished: (MyAppDraft) -> Unit,
     onUnpublished: (String) -> Unit,
     canDeleteTemplate: Boolean,
+    canAddCases: Boolean,
     onDeleteTemplate: (String) -> Unit,
     onSave: (MyAppDraft) -> Unit,
     onOpenSettings: () -> Unit,
@@ -858,7 +859,7 @@ internal fun SequmioDeveloperApp(
                         else -> caseTypeDialog = true
                     }
                 }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Add,
-                    enabled = editable && !editDetails)
+                    enabled = editable && canAddCases && !editDetails)
                 if (splitResult.isFailure) Text("Unable to read saved test cases.",
                     color = SeqColors.Error, fontSize = 12.sp)
                 else if (cases.isEmpty()) Text("No test cases yet.", color = SeqColors.Muted, fontSize = 12.sp)
@@ -932,18 +933,18 @@ internal fun SequmioDeveloperApp(
                 SeqGlassButton("Auto test", SeqColors.Primary, onClick = {
                     caseTypeDialog = false
                     onRecord(form)
-                }, enabled = editable && canDeleteTemplate, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
+                }, enabled = editable && canAddCases, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
                 Text("Record actions and verify expected UI results.", color = SeqColors.Muted, fontSize = 12.sp)
                 SeqGlassButton("Manual test", SeqColors.Teal, onClick = {
                     caseTypeDialog = false
                     manualDurationDialog = true
-                }, enabled = editable && canDeleteTemplate, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Timer)
+                }, enabled = editable && canAddCases, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Timer)
                 Text("Let testers interact with your app for a specified duration.", color = SeqColors.Muted, fontSize = 12.sp)
             }
         }, confirmButton = { SeqDialogButton(secondary = true, onClick = { caseTypeDialog = false }) { Text("Cancel") } })
     if (manualDurationDialog) ManualTestDurationDialog(1, "Manual test", onCancel = { manualDurationDialog = false },
         onConfirm = { minutes ->
-            require(editable && canDeleteTemplate && !editDetails && detailsReady && cases.size < 12) { "Cannot add test case now." }
+            require(editable && canAddCases && !editDetails && detailsReady && cases.size < 12) { "Cannot add test case now." }
             val names = cases.mapNotNull { raw -> runCatching { org.json.JSONObject(raw).optJSONObject("meta")?.optString("name") }.getOrNull() }.toSet()
             val number = (1..100).first { "Manual Test " + it !in names }
             val raw = ScenarioCodec.manualCase(form.packageName, "Manual Test " + number, minutes)

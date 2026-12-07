@@ -12,7 +12,8 @@ internal class ManualTestClock(private val requiredMs: Long) {
     fun sample(now: Long, eligible: Boolean) {
         val previous = lastAt
         if (eligible && previouslyEligible && previous != null) {
-            creditedMs = (creditedMs + (now - previous).coerceIn(0L, 500L)).coerceAtMost(requiredMs)
+            val delta = now - previous
+            if (delta in 0L..500L) creditedMs = (creditedMs + delta).coerceAtMost(requiredMs)
         }
         lastAt = now
         previouslyEligible = eligible

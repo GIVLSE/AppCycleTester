@@ -425,8 +425,10 @@ class ScenarioPlayer(
             stepIndex = current + 1,
             action = step.action,
             status = status,
-            durationMs = if (stepStartedAt == 0L) 0L else
-                (SystemClock.elapsedRealtime() - stepStartedAt).coerceAtLeast(0),
+            durationMs = if (step.action == ScenarioCodec.MANUAL_TEST)
+                scenario.totalDurationSec * 1000L - manualClock.remainingMs
+                else if (stepStartedAt == 0L) 0L else
+                    (SystemClock.elapsedRealtime() - stepStartedAt).coerceAtLeast(0),
             message = message.take(220),
             at = System.currentTimeMillis(),
             expectedResult = StepOutcome.expected(step.action),

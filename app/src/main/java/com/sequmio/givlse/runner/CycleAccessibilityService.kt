@@ -1023,9 +1023,9 @@ class CycleAccessibilityService : AccessibilityService() {
             elapsedSeconds = elapsedMs / 1000L,
             remainingSeconds = if (target != null && (phase == RunPhase.RUNNING ||
                     phase == RunPhase.PAUSED))
-                (scenarioPlayer?.manualRemainingSeconds ?: (((if (target.executionMode == ExecutionMode.RUN_TEST_CASES)
+                scenarioPlayer?.manualRemainingSeconds ?: ((if (target.executionMode == ExecutionMode.RUN_TEST_CASES)
                     (scenarioDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                else (target.durationSeconds * 1000L - appElapsedMs).coerceAtLeast(0L)) + 999L) / 1000L))
+                else (target.durationSeconds * 1000L - appElapsedMs).coerceAtLeast(0L)) + 999L) / 1000L
                 else 0L,
             message = lastMessage,
             success = success,

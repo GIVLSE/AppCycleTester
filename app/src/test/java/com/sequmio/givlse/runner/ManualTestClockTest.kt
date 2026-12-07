@@ -17,6 +17,9 @@ class ManualTestClockTest {
         clock.sample(20000,true)
         assertEquals(500L,clock.remainingMs)
         clock.sample(30000,true)
+        assertEquals(500L,clock.remainingMs)
+        clock.sample(30250,true)
+        clock.sample(30500,true)
         assertEquals(0L,clock.remainingMs)
     }
 }

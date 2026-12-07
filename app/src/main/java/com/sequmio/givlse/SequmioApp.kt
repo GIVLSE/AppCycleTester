@@ -611,6 +611,7 @@ internal fun SequmioApp(
                         publishedOwned = draftStore.publishedDrafts()
                     },
                     canDeleteTemplate = !active && !restoring && (ownerUid == null || !restoreError),
+                    canAddCases = !active,
                     onDeleteTemplate = { pkg ->
                         require(!active && !recorder.recording) { "Stop the current test or recording first." }
                         require(account.profile?.uid == ownerUid && ownAppDraft.packageName == pkg) { "Template selection changed." }
