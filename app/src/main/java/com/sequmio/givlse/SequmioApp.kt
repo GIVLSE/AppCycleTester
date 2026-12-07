@@ -610,6 +610,16 @@ internal fun SequmioApp(
                         draftStore.markUnpublished(pkg)
                         publishedOwned = draftStore.publishedDrafts()
                     },
+                    canDeleteTemplate = !active && !restoring && (ownerUid == null || !restoreError),
+                    canAddCases = !active,
+                    onDeleteTemplate = { pkg ->
+                        require(!active && !recorder.recording) { "Stop the current test or recording first." }
+                        require(account.profile?.uid == ownerUid && ownAppDraft.packageName == pkg) { "Template selection changed." }
+                        draftStore.deleteTemplate(pkg)
+                        publishedOwned = draftStore.publishedDrafts()
+                        recorderNotice = ""
+                        reloadDraft()
+                    },
                     onSave = { updated -> saveDraft(updated) },
                     onOpenSettings = { openSettings() },
                     onEditCase = { draft, index ->
@@ -705,7 +715,7 @@ internal fun SequmioApp(
                         page = Page.MY_APP
                     },
                     onBack = { page = Page.MY_APP },
-                    onPick = { callback ->
+                    onPick = { positionOnly, callback ->
                         val target = apps.firstOrNull { it.packageName == ownAppDraft.packageName }
                         when {
                             active -> "Stop the current run first."
@@ -715,7 +725,7 @@ internal fun SequmioApp(
                             else -> {
                                 val service = CycleAccessibilityService.instance
                                 if (service == null) RUNNER_DISCONNECTED_MESSAGE
-                                else service.startElementPicker(target, callback)
+                                else service.startElementPicker(target, positionOnly, callback)
                             }
                         }
                     },

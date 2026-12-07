@@ -5,11 +5,31 @@ import org.json.JSONObject
 
 /** Edit individual fields without dropping legacy params, selectors or metadata. */
 internal object SmartScenarioSteps {
-    val actions = listOf("CLICK", "INPUT_TEXT", "SWIPE", "WAIT", "SYSTEM_BACK")
+    const val TAP_POSITION = "TAP_POSITION" // Editor-only; wire format remains CLICK.
+    val actions = listOf("CLICK", TAP_POSITION, "INPUT_TEXT", "SWIPE", "WAIT", "SYSTEM_BACK")
+    fun editorAction(step: JSONObject): String = if (step.optString("action") == "CLICK" &&
+        step.optJSONObject("params")?.optBoolean("position_only") == true) TAP_POSITION else step.optString("action")
+    fun positionCoordinatesValid(step: JSONObject): Boolean {
+        val coords = step.optJSONObject("fallback_coords") ?: return false
+        return listOf("x_percent", "y_percent").all { coords.has(it) && coords.optDouble(it) >= 0.0 && coords.optDouble(it) < 1.0 }
+    }
+    fun replacePosition(step: JSONObject, x: Double, y: Double): JSONObject =
+        JSONObject(step.toString()).apply {
+            require(x >= 0.0 && x < 1.0 && y >= 0.0 && y < 1.0) { "Choose a valid screen position" }
+            put("action", "CLICK")
+            remove("selector")
+            put("label", "Screen position")
+            put("params", (optJSONObject("params") ?: JSONObject()).put("position_only", true))
+            put("fallback_coords", JSONObject().put("x_percent", x).put("y_percent", y))
+        }
+    val conditions = listOf("IF_EXISTS", "IF_NOT_EXISTS")
     val checks = listOf("ASSERT_EXISTS", "ASSERT_NOT_EXISTS", "ASSERT_TEXT", "ASSERT_ENABLED", "ASSERT_SCREEN")
 
     fun title(action: String): String = when (action) {
+        "IF_EXISTS" -> "IF element exists"
+        "IF_NOT_EXISTS" -> "IF element does not exist"
         "CLICK" -> "Tap element"
+        TAP_POSITION -> "Tap position"
         "INPUT_TEXT" -> "Enter text"
         "SWIPE" -> "Swipe / scroll"
         "WAIT" -> "Wait"
@@ -22,7 +42,10 @@ internal object SmartScenarioSteps {
         else -> action
     }
     fun explanation(action: String): String = when (action) {
+        "IF_EXISTS" -> "Check for a visible element (text, ID or description); choose the next step based on the result."
+        "IF_NOT_EXISTS" -> "Check that an element is absent throughout the wait; choose the next step based on the result."
         "CLICK" -> "Tap a button or other UI element."
+        TAP_POSITION -> "Tap a screen point without an accessibility selector. Layout and orientation must match."
         "INPUT_TEXT" -> "Enter a safe test value into a text field."
         "SWIPE" -> "Move a finger in a selected direction."
         "WAIT" -> "Pause before the next action."
@@ -41,7 +64,7 @@ internal object SmartScenarioSteps {
                 .ifBlank { selector.optString("view_id").substringAfterLast('/').replace('_', ' ') }
         }
     }
-    fun requiresElement(action: String) = action == "CLICK" || action == "INPUT_TEXT" || action in checks
+    fun requiresElement(action: String) = action == "CLICK" || action == "INPUT_TEXT" || action in checks || action in conditions
     fun hasSelector(step: JSONObject): Boolean {
         val selector = step.optJSONObject("selector") ?: return false
         return listOf("view_id", "text", "content_desc").any { selector.optString(it).isNotBlank() }
@@ -49,6 +72,10 @@ internal object SmartScenarioSteps {
     fun warning(step: JSONObject): String? {
         val action = step.optString("action")
         val params = step.optJSONObject("params") ?: JSONObject()
+        if (editorAction(step) == TAP_POSITION) {
+            if (step.has("selector") || !positionCoordinatesValid(step)) return "Choose a screen position"
+            return null
+        }
         if (requiresElement(action) && !hasSelector(step) &&
             (action != "CLICK" || step.optJSONObject("fallback_coords") == null))
             return "Choose an element"
@@ -58,15 +85,18 @@ internal object SmartScenarioSteps {
                 params.optString("expected") == "EXPECTED_TEXT")) return "Set expected text"
         if (action == "INPUT_TEXT" && (params.optString("text").isBlank() ||
                 params.optString("text") == "REPLACE_WITH_TEST_TEXT")) return "Enter a safe test value"
-        if (action in checks && params.has("timeout_ms") &&
+        if ((action in checks || action in conditions) && params.has("timeout_ms") &&
             params.optLong("timeout_ms", 0) !in 1000L..30000L) return "Set a timeout of 1–30 seconds"
         return null
     }
-    fun newStep(action: String): JSONObject = JSONObject().put("action", action)
+    fun newStep(action: String): JSONObject = JSONObject().put("action", if (action == TAP_POSITION) "CLICK" else action)
         .put("delay_before_ms", 300).put("optional", false).apply {
+            if (action == TAP_POSITION) put("params", JSONObject().put("position_only", true))
             if (action == "WAIT") put("params", JSONObject().put("duration_ms", 1000))
             if (action == "SWIPE") put("params", swipe("Up"))
             if (action in checks) put("params", JSONObject().put("timeout_ms", 5000))
+            if (action in conditions) put("params", JSONObject().put("timeout_ms", 3000)
+                .put("on_true", ConditionalSteps.NEXT).put("on_false", ConditionalSteps.NEXT))
             if (action == "INPUT_TEXT") put("params", JSONObject().put("clear_before", true))
         }
     fun swipe(direction: String): JSONObject {

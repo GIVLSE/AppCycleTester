@@ -137,14 +137,14 @@ class CycleAccessibilityService : AccessibilityService() {
         session?.cancel(notify)
     }
 
-    fun startElementPicker(target: InstalledApp, onSelected: (PickedElement?) -> Unit): String? {
+    fun startElementPicker(target: InstalledApp, positionOnly: Boolean = false, onSelected: (PickedElement?) -> Unit): String? {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (instance !== this || !hasSystemConnection()) return "Runner service is disconnected"
         if (!store.accessConsentGiven()) return "Review and accept the updated Accessibility disclosure"
         if (phase == RunPhase.RUNNING || phase == RunPhase.PAUSED || recorder != null)
             return "Stop the running test or recording first"
         if (elementPicker != null) return "Element picker is already open"
-        val session = VisualElementPicker(this, target, false) { picked, _ ->
+        val session = VisualElementPicker(this, target, false, positionOnly) { picked, _ ->
             elementPicker = null
             onSelected(picked)
             if (!destroying && !destroyed) runCatching {
@@ -240,6 +240,7 @@ class CycleAccessibilityService : AccessibilityService() {
                 startScenarioIfNeeded()
             }
         } else if (foreground != otherWindowPackage) {
+            scenarioPlayer?.foregroundLost()
             otherWindowAt = SystemClock.elapsedRealtime()
             otherWindowPackage = foreground
             if (RunRecoveryPolicy.isPermissionDialog(foreground)) {
@@ -460,6 +461,7 @@ class CycleAccessibilityService : AccessibilityService() {
                 return
             }
         } else if (launchConfirmed && foreground != null && foreground != otherWindowPackage) {
+            scenarioPlayer?.foregroundLost()
             otherWindowAt = now
             otherWindowPackage = foreground
         }
@@ -831,7 +833,7 @@ class CycleAccessibilityService : AccessibilityService() {
         val target = plan?.targets?.getOrNull(index) ?: return
         val spec = scenarioQueue.getOrNull(scenarioPosition) ?: return
         val targetPackage = target.packageName
-        val timeout = ExecutionPolicy.timeout(spec.totalDurationSec, target.scenarioTimeoutSeconds)
+        val timeout = spec.timeoutSeconds(target.scenarioTimeoutSeconds)
         if (!reports.scenarioStarted(index, spec, completedCycles + 1, scenarioIteration, timeout)) {
             finish("Local report capacity reached; start a new plan", RunStatus.BLOCKED)
             return
@@ -895,10 +897,11 @@ class CycleAccessibilityService : AccessibilityService() {
                     failScenario("Scenario timeout exceeded", "TIMEOUT")
                 } else {
                     handler.removeCallbacks(scenarioTimeout)
-                    reports.scenarioEnded(index, "PASS", "",
+                    reports.scenarioEnded(index, "PASS", if (completed.isManual)
+                        "Manual foreground duration fulfilled; functionality not automatically verified" else "",
                         SystemClock.elapsedRealtime() - scenarioStartedAt)
                     scenarioCompletedCount++
-                    addEvent("Scenario PASS: " + completed.name + " v" + completed.version)
+                    addEvent((if (completed.isManual) "Manual duration completed: " else "Scenario PASS: ") + completed.name + " v" + completed.version)
                     scenarioPlayer?.stop()
                     scenarioPlayer = null
                     accumulateTime()
@@ -919,7 +922,7 @@ class CycleAccessibilityService : AccessibilityService() {
             }
         )
         scenarioPlayer = player
-        addEvent("Executing " + spec.suite + ": " + spec.name +
+        addEvent("Executing " + (if (spec.isManual) "MANUAL TEST" else spec.suite) + ": " + spec.name +
             " (v" + spec.version + ", timeout " + timeout + "s)")
         player.start()
     }
@@ -955,7 +958,7 @@ class CycleAccessibilityService : AccessibilityService() {
         for (position in scenarioPosition + 1 until scenarioQueue.size) {
             val spec = scenarioQueue[position]
             if (!reports.scenarioStarted(index, spec, completedCycles + 1, scenarioIteration,
-                    ExecutionPolicy.timeout(spec.totalDurationSec, target.scenarioTimeoutSeconds))) break
+                    spec.timeoutSeconds(target.scenarioTimeoutSeconds))) break
             reports.scenarioEnded(index, "NOT_EXECUTED", reason, 0L)
         }
     }
@@ -990,7 +993,10 @@ class CycleAccessibilityService : AccessibilityService() {
             }
             val player = scenarioPlayer
             val remaining = ((target.durationSeconds * 1000L - appElapsedMs).coerceAtLeast(0L) + 999L) / 1000L
-            val label = FloatingIndicatorPolicy.label(phase, target.executionMode, remaining,
+            val manualRemaining = player?.manualRemainingSeconds
+            val label = FloatingIndicatorPolicy.label(phase,
+                if (manualRemaining != null) ExecutionMode.FIXED_DURATION else target.executionMode,
+                manualRemaining ?: remaining,
                 player?.currentStepNumber ?: 0, player?.stepCount ?: 0)
             if (label == null) indicator.hide() else indicator.render(label)
         }.onFailure {
@@ -1017,7 +1023,7 @@ class CycleAccessibilityService : AccessibilityService() {
             elapsedSeconds = elapsedMs / 1000L,
             remainingSeconds = if (target != null && (phase == RunPhase.RUNNING ||
                     phase == RunPhase.PAUSED))
-                ((if (target.executionMode == ExecutionMode.RUN_TEST_CASES)
+                scenarioPlayer?.manualRemainingSeconds ?: ((if (target.executionMode == ExecutionMode.RUN_TEST_CASES)
                     (scenarioDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 else (target.durationSeconds * 1000L - appElapsedMs).coerceAtLeast(0L)) + 999L) / 1000L
                 else 0L,

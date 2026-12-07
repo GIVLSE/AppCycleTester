@@ -3,10 +3,12 @@ package com.sequmio.givlse.runner
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import com.sequmio.givlse.data.ConditionalSteps
 import com.sequmio.givlse.data.ScenarioSpec
 import com.sequmio.givlse.data.ScenarioCodec
 import com.sequmio.givlse.data.ScenarioStep
@@ -42,6 +44,9 @@ class ScenarioPlayer(
     val currentStepNumber: Int get() = if (stepCount == 0) 0 else (current + 1).coerceAtMost(stepCount)
     private var stepStartedAt = 0L
     private var pending: Runnable? = null
+    private val manualClock = ManualTestClock(scenario.totalDurationSec * 1000L)
+    val manualRemainingSeconds: Long? get() = if (scenario.isManual) (manualClock.remainingMs + 999L) / 1000L else null
+    fun foregroundLost() { manualClock.interrupt() }
 
     /** Terminal interruption; never replay a partially executed gesture. */
     fun interrupt(status: String, reason: String) {
@@ -115,6 +120,8 @@ class ScenarioPlayer(
             onStepStarted()
         }
         when (step.action) {
+            in ConditionalSteps.actions -> evaluateCondition(step)
+            ScenarioCodec.MANUAL_TEST -> pollManual(step)
             "WAIT" -> later(step.params.optLong("duration_ms", 500)) { complete(step) }
             "SYSTEM_BACK" -> {
                 if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
@@ -163,7 +170,8 @@ class ScenarioPlayer(
                     val y = step.fallback.optDouble("y_percent", Double.NaN)
                     gesture(x, y, x, y, 90L,
                         onSuccess = { complete(step) },
-                        onFail = { fail(step, "Tap gesture rejected by Android") })
+                        onFail = { fail(step, "Tap gesture rejected by Android or outside target window") },
+                        positionOnly = step.params.optBoolean("position_only"))
                 } else retryMissing(step, "Click target not found or not clickable")
             }
             "SWIPE" -> {
@@ -195,6 +203,74 @@ class ScenarioPlayer(
             }
             else -> fail(step, "Unsupported UI action")
         }
+    }
+
+    /** Null means an unavailable/incomplete UI snapshot, never a negative match. */
+    private fun probeCondition(step: ScenarioStep): Boolean? {
+        val root = service.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != scenario.packageName) return null
+        val selector = step.selector ?: return null
+        val id = selector.optString("view_id")
+        val text = selector.optString("text")
+        val desc = selector.optString("content_desc")
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.addLast(root)
+        var seen = 0
+        var incomplete = false
+        while (queue.isNotEmpty() && seen++ < 1000) {
+            val node = queue.removeFirst()
+            if (!node.isPassword && node.isVisibleToUser &&
+                node.packageName?.toString() == scenario.packageName &&
+                ((id.isNotBlank() && node.viewIdResourceName == id) ||
+                    (text.isNotBlank() && node.text?.toString()?.equals(text, true) == true) ||
+                    (desc.isNotBlank() && node.contentDescription?.toString()?.equals(desc, true) == true))) return true
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i)
+                if (child == null) incomplete = true else queue.addLast(child)
+            }
+        }
+        return if (incomplete || queue.isNotEmpty()) null else false
+    }
+
+    private fun evaluateCondition(step: ScenarioStep) {
+        val present = probeCondition(step)
+        if (present != true && SystemClock.elapsedRealtime() - stepStartedAt <
+            ScenarioCodec.assertionTimeoutMs(step.params)) {
+            later(250) { execute(step) }
+            return
+        }
+        if (present == null || !mayRun()) {
+            fail(step, "Condition could not inspect target UI")
+            return
+        }
+        val condition = if (step.action == "IF_EXISTS") present else !present
+        val target = ConditionalSteps.outcome(scenario.steps, current, condition)
+        val result = if (condition) "TRUE" else "FALSE"
+        if (target == null) {
+            val failedIndex = current + 1
+            val message = "Condition $result; configured branch fails test"
+            record(step, "FAIL", message)
+            onStep("Step $failedIndex: $message")
+            current++
+            stepStartedAt = 0L
+            interrupt("FAIL", "Not executed after configured condition failure")
+            onFailureEvidence(failedIndex) { onFailure(message) }
+            return
+        }
+        val origin = current + 1
+        val destination = if (target == scenario.steps.size) "end" else "step ${target + 1}"
+        val message = "Condition $result; continue to $destination"
+        record(step, "PASS", message, message)
+        onStep("Step $origin: $message")
+        current++
+        stepStartedAt = 0L
+        while (current < target) {
+            val skipped = "Skipped by condition at step $origin"
+            record(scenario.steps[current], "SKIPPED", skipped, skipped, "CONDITION_SKIPPED")
+            onStep("Step ${current + 1}: $skipped")
+            current++
+        }
+        advance()
     }
 
     private fun isCorrectForeground(): Boolean =
@@ -233,10 +309,12 @@ class ScenarioPlayer(
 
     private fun gesture(
         startX: Double, startY: Double, endX: Double, endY: Double, duration: Long,
-        onSuccess: () -> Unit, onFail: () -> Unit
+        onSuccess: () -> Unit, onFail: () -> Unit, positionOnly: Boolean = false
     ) {
         if (!mayRun()) { onFail(); return }
         val metrics = service.resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
         val path = Path().apply {
             moveTo((startX * metrics.widthPixels).toFloat(),
                 (startY * metrics.heightPixels).toFloat())
@@ -251,6 +329,17 @@ class ScenarioPlayer(
         fun dispatch() {
             if (stopped) return
             if (!mayRun()) { onGestureState(false); onFail(); return }
+            if (positionOnly) {
+                val root = service.rootInActiveWindow
+                val bounds = Rect()
+                root?.getBoundsInScreen(bounds)
+                val now = service.resources.displayMetrics
+                if (root?.packageName?.toString() != scenario.packageName ||
+                    now.widthPixels != width || now.heightPixels != height ||
+                    !bounds.contains((startX * width).toInt(), (startY * height).toInt())) {
+                    onGestureState(false); onFail(); return
+                }
+            }
             val accepted = try {
                 service.dispatchGesture(builder.build(),
                     object : AccessibilityService.GestureResultCallback() {
@@ -280,6 +369,19 @@ class ScenarioPlayer(
         } else {
             fail(step, message)
         }
+    }
+
+    private fun pollManual(step: ScenarioStep) {
+        if (stopped) return
+        manualClock.sample(SystemClock.elapsedRealtime(), mayRun() && isCorrectForeground())
+        if (manualClock.remainingMs == 0L) {
+            record(step, "PASS", "Manual foreground duration fulfilled; functionality not automatically verified",
+                "Required foreground time completed; no automated UI verdict")
+            onStep("Manual test duration completed: " + scenario.name)
+            current++
+            stepStartedAt = 0L
+            advance()
+        } else later(250L) { pollManual(step) }
     }
 
     private fun complete(step: ScenarioStep) {
@@ -314,7 +416,8 @@ class ScenarioPlayer(
         }
     }
 
-    private fun record(step: ScenarioStep, status: String, message: String) {
+    private fun record(step: ScenarioStep, status: String, message: String,
+        actual: String? = null, code: String? = null) {
         onResult(StepExecutionResult(
             scenarioName = scenario.name,
             suite = scenario.suite,
@@ -322,13 +425,15 @@ class ScenarioPlayer(
             stepIndex = current + 1,
             action = step.action,
             status = status,
-            durationMs = if (stepStartedAt == 0L) 0L else
-                (SystemClock.elapsedRealtime() - stepStartedAt).coerceAtLeast(0),
+            durationMs = if (step.action == ScenarioCodec.MANUAL_TEST)
+                scenario.totalDurationSec * 1000L - manualClock.remainingMs
+                else if (stepStartedAt == 0L) 0L else
+                    (SystemClock.elapsedRealtime() - stepStartedAt).coerceAtLeast(0),
             message = message.take(220),
             at = System.currentTimeMillis(),
             expectedResult = StepOutcome.expected(step.action),
-            actualResult = if (status == "PASS") StepOutcome.passed(step.action) else message.take(220),
-            errorCode = if (status == "PASS") "" else if (status == "FAIL" && step.action.startsWith("ASSERT_"))
+            actualResult = actual ?: if (status == "PASS") StepOutcome.passed(step.action) else message.take(220),
+            errorCode = code ?: if (status == "PASS") "" else if (status == "FAIL" && (step.action.startsWith("ASSERT_") || step.action in ConditionalSteps.actions))
                 "ASSERTION_NOT_MET" else "ACTION_NOT_COMPLETED"
         ))
     }
