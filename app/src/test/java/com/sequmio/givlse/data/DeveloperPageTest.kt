@@ -45,6 +45,24 @@ class DeveloperPageTest {
             valid.googleGroupUrl, valid.optInUrl, valid.playStoreUrl, "case json", "draft")
         assertEquals(valid.copy(scenarioJson = "case json"), app.toDraft())
     }
+    @Test fun templateDeleteRequiresUnpublishedStatus() {
+        assertTrue(TemplateDeletionPolicy.canDelete(null))
+        assertTrue(TemplateDeletionPolicy.canDelete("draft"))
+        assertFalse(TemplateDeletionPolicy.canDelete("published"))
+        assertFalse(TemplateDeletionPolicy.canDelete("archived"))
+    }
+    @Test fun deletionSelectsOnlyRemainingTemplateOrEmpty() {
+        val other = valid.copy(packageName = "com.example.other")
+        assertEquals(other.packageName, TemplateDeletionPolicy.nextSelection(valid.packageName, valid.packageName, listOf(other)))
+        assertEquals("", TemplateDeletionPolicy.nextSelection(valid.packageName, valid.packageName, emptyList()))
+        assertEquals(other.packageName, TemplateDeletionPolicy.nextSelection(other.packageName, valid.packageName, listOf(other)))
+    }
+    @Test fun archivedListingDoesNotEraseNewLocalOnlyDraft() {
+        assertFalse(TemplateDeletionPolicy.removeArchivedLocalCopy(null, false))
+        assertTrue(TemplateDeletionPolicy.removeArchivedLocalCopy("draft", true))
+        assertTrue(TemplateDeletionPolicy.removeArchivedLocalCopy("published", true))
+        assertTrue(TemplateDeletionPolicy.removeArchivedLocalCopy(null, true))
+    }
     @Test fun sharedCaseRowsAreGroupedIntoTesterRuns() {
         val summary = QaTodaySummary.fromCases(listOf(
             QaPreviewCase("a","1","PASS"), QaPreviewCase("a","1","FAIL"),

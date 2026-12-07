@@ -613,6 +613,8 @@ internal fun SequmioDeveloperApp(
     onImportDeviceDraft: () -> Boolean,
     onPublished: (MyAppDraft) -> Unit,
     onUnpublished: (String) -> Unit,
+    canDeleteTemplate: Boolean,
+    onDeleteTemplate: (String) -> Unit,
     onSave: (MyAppDraft) -> Unit,
     onOpenSettings: () -> Unit,
     onEditCase: (MyAppDraft, Int) -> Unit,
@@ -637,6 +639,7 @@ internal fun SequmioDeveloperApp(
     var requirementsOpen by remember { mutableStateOf(false) }
     var detailErrors by remember { mutableStateOf(emptyList<String>()) }
     var unpublishConfirm by remember { mutableStateOf(false) }
+    var deleteTemplateConfirm by remember { mutableStateOf(false) }
     var previewRefresh by remember { mutableIntStateOf(0) }
     var deleteCase by remember { mutableIntStateOf(-1) }
     val profile = account.profile
@@ -910,6 +913,12 @@ internal fun SequmioDeveloperApp(
             SeqGlassButton("Unpublish", SeqColors.Error, onClick = { unpublishConfirm = true },
                 modifier = Modifier.fillMaxWidth(), enabled = editable && !editDetails,
                 icon = Icons.Outlined.VisibilityOff)
+        } else if (form.packageName.isNotBlank() && initial.packageName == form.packageName) {
+            SeqGlassButton("Delete template", SeqColors.Error, onClick = { deleteTemplateConfirm = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = editable && canDeleteTemplate && TemplateDeletionPolicy.canDelete(publicationStatus) &&
+                    (!editDetails || edited == form),
+                icon = Icons.Outlined.DeleteOutline)
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -967,6 +976,35 @@ internal fun SequmioDeveloperApp(
                 }
             }) { Text("Unpublish", color = SeqColors.Error) } },
             dismissButton = { SeqDialogButton(secondary = true, onClick = { unpublishConfirm = false }) { Text("Cancel") } })
+    }
+    if (deleteTemplateConfirm) {
+        val cloudBacked = publicationStatus == "draft"
+        AlertDialog(onDismissRequest = { deleteTemplateConfirm = false },
+            title = { Text("Delete template?") },
+            text = { Text("Delete " + form.appName + " (" + form.packageName +
+                ") and its local test cases? This cannot be undone. " +
+                (if (cloudBacked) "The unpublished listing will be archived in your account. Existing QA reports and published version history are retained."
+                else "Other templates, QA reports and the installed app will not be affected.")) },
+            confirmButton = { SeqDialogButton(destructive = true, onClick = {
+                deleteTemplateConfirm = false
+                val pkg = form.packageName
+                val uid = profile?.uid
+                scope.launch {
+                    busy = true
+                    try {
+                        require(canDeleteTemplate && !published && TemplateDeletionPolicy.canDelete(publicationStatus)) {
+                            "Unpublish and stop active tests before deleting."
+                        }
+                        if (cloudBacked) repo.archiveTemplate(pkg)
+                        require(account.profile?.uid == uid) { "Account changed." }
+                        onDeleteTemplate(pkg)
+                    } catch (cancel: CancellationException) { throw cancel }
+                    catch (error: Exception) {
+                        notice = "Delete failed: " + (error.message ?: error.javaClass.simpleName)
+                    } finally { busy = false }
+                }
+            }) { Text("Delete", color = SeqColors.Error) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteTemplateConfirm = false }) { Text("Cancel") } })
     }
     if (deleteCase in cases.indices) {
         val index = deleteCase

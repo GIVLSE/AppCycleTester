@@ -169,6 +169,25 @@ class CommunityRepository(private val account: SequmioAccount) {
         CloudReadCache.invalidateAll()
     }
 
+    /** Archive a previously unpublished template without deleting ownership, history or QA reports. */
+    suspend fun archiveTemplate(packageName: String) {
+        val uid = requiredUid()
+        require(packageName.isNotBlank()) { "Template package is required." }
+        val doc = db().collection("apps").document(packageName)
+        db().runTransaction { transaction ->
+            val existing = transaction.get(doc)
+            if (existing.exists()) {
+                require(existing.getString("ownerUid") == uid) { "Only the owner may delete a template." }
+                val status = existing.getString("status")
+                require(status == "draft" || status == "archived") { "Unpublish before deleting." }
+                if (status == "draft") transaction.update(doc, "status", "archived", "updatedAt", Timestamp.now())
+            }
+            Unit
+        }.await()
+        CloudReadCache.invalidateAll()
+        require(cacheUid() == uid) { "Account changed." }
+    }
+
     suspend fun joined(force: Boolean = false): List<JoinedTest> {
         val uid = requiredUid()
         if (!force) CloudReadCache.get<List<JoinedTest>>(uid, "memberships")?.let { return it }

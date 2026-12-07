@@ -29,7 +29,7 @@ service cloud.firestore {
         && data.scenarioJson is string
         && data.scenarioJson.size() > 40 && data.scenarioJson.size() <= 48000
         && data.scenarioVersion is int && data.scenarioVersion >= 1
-        && data.status in ['draft', 'published']
+        && data.status in ['draft', 'published', 'archived']
         && data.updatedAt is timestamp
         && (!('iconPng' in data) ||
           (data.iconPng is string && data.iconPng.size() > 0 && data.iconPng.size() <= 65536));
@@ -63,10 +63,12 @@ service cloud.firestore {
       // Firestore rules are not filters: the client must query status == published.
       allow list: if resource.data.status == 'published' || owner(resource.data.ownerUid);
       allow create: if signedIn() && validApp(request.resource.data, appId)
+        && request.resource.data.status != 'archived'
         && owner(request.resource.data.ownerUid);
       allow update: if owner(resource.data.ownerUid)
         && request.resource.data.ownerUid == resource.data.ownerUid
-        && validApp(request.resource.data, appId);
+        && validApp(request.resource.data, appId)
+        && (request.resource.data.status != 'archived' || resource.data.status in ['draft', 'archived']);
       allow delete: if owner(resource.data.ownerUid);
     }
     // Immutable owner-published scenario snapshots. getAfter covers atomic app creation.

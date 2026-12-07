@@ -50,6 +50,15 @@ private fun String.isHttps() =
 internal fun reconcileOwnedDraft(local: MyAppDraft?, baseline: MyAppDraft?, remote: MyAppDraft): MyAppDraft =
     if (local == null || local == baseline) remote else local
 
+/** An archived listing keeps server ownership/history but is no longer a My App template. */
+internal object TemplateDeletionPolicy {
+    fun canDelete(status: String?): Boolean = status == null || status == "draft"
+    fun removeArchivedLocalCopy(status: String?, hasBaseline: Boolean): Boolean =
+        status != null || hasBaseline
+    fun nextSelection(selected: String?, deleted: String, remaining: List<MyAppDraft>): String? =
+        if (selected == deleted) remaining.firstOrNull()?.packageName.orEmpty() else selected
+}
+
 /** Account-scoped, per-package drafts and last known cloud snapshots. */
 class MyAppDraftStore(context: Context, private val uid: String? = null) {
     private val prefs = context.applicationContext
@@ -106,6 +115,18 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             .putString(draftKey(draft.packageName), encode(draft)).apply()
     }
 
+    /** Delete only this account's selected template; a published listing must be unpublished first. */
+    fun deleteTemplate(packageName: String) {
+        require(packageName.isNotBlank() && loadPackage(packageName) != null) { "Template not found" }
+        require(TemplateDeletionPolicy.canDelete(publicationStatus(packageName))) { "Unpublish before deleting" }
+        val next = TemplateDeletionPolicy.nextSelection(prefs.getString(selection, null),
+            packageName, choices().filterNot { it.packageName == packageName })
+        val editor = prefs.edit()
+            .remove(draftKey(packageName)).remove(baselineKey(packageName)).remove(statusKey(packageName))
+        if (next != null) editor.putString(selection, next)
+        editor.apply()
+    }
+
     /** Recorder must write to the captured account/package, not a later selection. */
     fun saveForPackage(draft: MyAppDraft) {
         prefs.edit().putString(draftKey(draft.packageName), encode(draft)).apply()
@@ -143,8 +164,15 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             }
         }
         for (app in verified) {
+            val pkg = app.packageName
+            if (app.status == "archived") {
+                // Keep fresh local-only drafts, remove stale previously cloud-backed copies.
+                if (TemplateDeletionPolicy.removeArchivedLocalCopy(publicationStatus(pkg), read(baselineKey(pkg)) != null)) {
+                    editor.remove(draftKey(pkg)).remove(statusKey(pkg)).remove(baselineKey(pkg))
+                }
+                continue
+            }
             val remote = app.toDraft()
-            val pkg = remote.packageName
             val previous = loadPackage(pkg)
             val legacyMatch = legacy?.takeIf { it.packageName == pkg }
             val local = previous ?: legacyMatch
@@ -154,12 +182,12 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
                 .putString(statusKey(pkg), app.status)
             if (legacyMatch != null && (previous == null || previous == legacyMatch)) editor.remove("draft")
         }
-        if (!prefs.contains(selection)) {
-            val first = verified.sortedWith(compareBy<PublishedApp> { it.name.lowercase() }.thenBy { it.packageName })
-                .firstOrNull()?.packageName
-            if (first != null) editor.putString(selection, first)
-        }
         editor.apply()
+        // Explicit New app stays empty. Deleted selection moves to a remaining template.
+        val selected = prefs.getString(selection, null)
+        if (selected == null || (selected.isNotBlank() && loadPackage(selected) == null)) {
+            prefs.edit().putString(selection, choices().firstOrNull()?.packageName.orEmpty()).apply()
+        }
     }
 
     /** An unowned legacy/guest draft is never attached to a Google account silently. */

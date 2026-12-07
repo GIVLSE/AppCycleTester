@@ -610,6 +610,15 @@ internal fun SequmioApp(
                         draftStore.markUnpublished(pkg)
                         publishedOwned = draftStore.publishedDrafts()
                     },
+                    canDeleteTemplate = !active && !restoring && (ownerUid == null || !restoreError),
+                    onDeleteTemplate = { pkg ->
+                        require(!active && !recorder.recording) { "Stop the current test or recording first." }
+                        require(account.profile?.uid == ownerUid && ownAppDraft.packageName == pkg) { "Template selection changed." }
+                        draftStore.deleteTemplate(pkg)
+                        publishedOwned = draftStore.publishedDrafts()
+                        recorderNotice = ""
+                        reloadDraft()
+                    },
                     onSave = { updated -> saveDraft(updated) },
                     onOpenSettings = { openSettings() },
                     onEditCase = { draft, index ->

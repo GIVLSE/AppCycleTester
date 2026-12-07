@@ -289,6 +289,32 @@ async function main() {
       await assertSucceeds(other.doc("supportThreads/other/messages/m2").delete());
       await assertSucceeds(other.doc("supportThreads/other").delete());
     });
+    await check("TPL-01 archive requires owner and prior unpublish", async () => {
+      await assertSucceeds(dev.doc(path).update({status:"published",updatedAt:new Date()}));
+      await assertFails(dev.doc(path).update({status:"archived",updatedAt:new Date()}));
+      await assertSucceeds(dev.doc(path).update({status:"draft",updatedAt:new Date()}));
+      await assertFails(other.doc(path).update({status:"archived",updatedAt:new Date()}));
+      await assertSucceeds(dev.doc(path).update({status:"archived",updatedAt:new Date()}));
+    });
+    await check("TPL-02 archived listing stays private and preserves versions and reports", async () => {
+      const archived = await assertSucceeds(dev.doc(path).get());
+      assert.equal(archived.get("status"),"archived");
+      assert.equal(archived.get("scenarioVersion"),2);
+      await assertFails(other.doc(path).get());
+      await assertFails(guest.doc(path).get());
+      await assertSucceeds(dev.doc(path + "/scenarioVersions/v000002").get());
+      await assertSucceeds(dev.doc("testRuns/current-spark-case").get());
+    });
+    await check("TPL-03 owner can publish again without resetting version history", async () => {
+      await assertSucceeds(dev.runTransaction(async tx => {
+        const prior = await tx.get(dev.doc(path));
+        assert.equal(prior.get("scenarioVersion"),2);
+        tx.update(dev.doc(path),{status:"published",scenarioVersion:3,updatedAt:new Date()});
+        tx.set(dev.doc(path + "/scenarioVersions/v000003"),snapshot(3));
+      }));
+      await assertSucceeds(dev.doc(path + "/scenarioVersions/v000002").get());
+      await assertSucceeds(guest.doc(path).get());
+    });
     console.log("RESULT: " + count + "/" + count + " PASSED");
   } finally { await env.cleanup(); }
 }
