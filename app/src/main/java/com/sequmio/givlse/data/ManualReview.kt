@@ -68,7 +68,7 @@ internal object ManualReview {
         require(passed || note.isNotBlank()) { "Describe what went wrong" }
         require(note.length <= MAX_COMMENT) { "Comment is too long" }
         val verdict = if (passed) "PASS" else "FAIL"
-        val detail = if (passed) "Manual PASS: confirmed by tester" else "Manual FAIL: " + note
+        val detail = if (passed) "Manual app PASS: confirmed by tester" else "Manual app FAIL: " + note
         val cases = cases(target)
         for (i in 0 until cases.length()) {
             val row = requireNotNull(cases.optJSONObject(i))

@@ -1137,7 +1137,7 @@ private fun ManualVerdictDialog(request: ManualReviewRequest, store: RunReportSt
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(request.label, fontWeight = FontWeight.Bold)
-                Text("The required testing time is complete. Did the app work as expected?")
+                Text("The required testing time is complete. Did the app work as expected? Your verdict applies to all completed manual cases for this app.")
                 Text("Your verdict and failure comment are included in the QA report when sharing is enabled. Do not include personal data or passwords.",
                     color = SeqColors.Muted, fontSize = 12.sp)
                 if (failed) {

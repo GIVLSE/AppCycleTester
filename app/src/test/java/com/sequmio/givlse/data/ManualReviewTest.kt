@@ -29,7 +29,7 @@ class ManualReviewTest {
         assertEquals("FAIL", scenario.getString("status"))
         val step = scenario.getJSONArray("steps").getJSONObject(0)
         assertEquals(60000, step.getInt("durationMs"))
-        assertEquals("Manual FAIL: Game freezes", step.getString("message"))
+        assertEquals("Manual app FAIL: Game freezes", step.getString("message"))
         assertEquals("FAILED", target.getString("outcome"))
         assertTrue(ManualReview.pending(r).isEmpty())
     }
