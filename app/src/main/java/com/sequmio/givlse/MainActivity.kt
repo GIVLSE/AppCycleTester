@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_MANUAL_RETURN = "manual_return_token"
     }
 
+    private val playUpdate by lazy { PlayUpdateNotice(this) }
     private val runResultOpenVersion = MutableStateFlow(0)
     private val supportOpenVersion = MutableStateFlow(0)
     private var pendingReturnToken = 0L
@@ -98,6 +99,8 @@ class MainActivity : ComponentActivity() {
         refreshAccessibility()
         settingsReturnVersion.value += 1
         confirmResultIfVisible()
+        if (RunnerRuntime.state.value.phase !in listOf(RunPhase.RUNNING, RunPhase.PAUSED))
+            playUpdate.checkOnResume()
     }
 
     override fun onPause() {
@@ -183,6 +186,7 @@ class MainActivity : ComponentActivity() {
             val resultOpenVersion by runResultOpenVersion.collectAsState()
             val supportVersion by supportOpenVersion.collectAsState()
             val run by RunnerRuntime.state.collectAsState()
+            val updateCode by playUpdate.available.collectAsState()
             SideEffect {
                 if (run.phase == RunPhase.RUNNING || run.phase == RunPhase.PAUSED)
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -203,6 +207,9 @@ class MainActivity : ComponentActivity() {
                             systemAccessibilityEnabled = systemEnabled,
                             resultOpenVersion = resultOpenVersion,
                             supportOpenVersion = supportVersion,
+                            updateCode = updateCode,
+                            onUpdateNow = playUpdate::openPlay,
+                            onUpdateLater = playUpdate::later,
                             requestNotificationPermission = {
                                 if (Build.VERSION.SDK_INT >= 33)
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

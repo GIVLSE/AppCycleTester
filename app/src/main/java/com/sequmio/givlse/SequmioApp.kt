@@ -83,7 +83,10 @@ internal fun SequmioApp(
     openAccessibility: () -> Unit,
     openAccessibilityList: () -> Unit,
     openDisplaySettings: () -> Unit,
-    openAppDetails: () -> Unit
+    openAppDetails: () -> Unit,
+    updateCode: Int? = null,
+    onUpdateNow: (Int) -> Unit = {},
+    onUpdateLater: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
@@ -581,6 +584,13 @@ internal fun SequmioApp(
                     plan, runner, connected, systemAccessibilityEnabled, message,
                     onStart = { requestStart() },
                     starting = startRequested,
+                    updateCode = updateCode.takeIf { !active && !startRequested && !recorder.recording &&
+                        completion == null && pendingReview == null && reportConsentFor == null && durationTarget == null },
+                    onUpdateNow = { code ->
+                        if (RunnerRuntime.state.value.phase !in listOf(RunPhase.RUNNING, RunPhase.PAUSED) && !startRequested)
+                            onUpdateNow(code)
+                    },
+                    onUpdateLater = onUpdateLater,
                     onEdit = { page = Page.PLAN },
                     onSetup = { openPermissions(Page.RUNNER) },
                     onRetryConnection = refreshRunnerConnection,
@@ -958,7 +968,10 @@ private fun SequmioHome(
     gettingStarted: GettingStartedState? = null,
     onGettingStartedSelect: (Int) -> Unit = {},
     onGettingStartedDismiss: () -> Unit = {},
-    starting: Boolean = false
+    starting: Boolean = false,
+    updateCode: Int? = null,
+    onUpdateNow: (Int) -> Unit = {},
+    onUpdateLater: (Int) -> Unit = {}
 ) {
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     var appsCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -985,6 +998,25 @@ private fun SequmioHome(
     ) {
         item {
             SeqRunnerHero()
+        }
+        if (!active && !starting && updateCode != null) item {
+            SeqCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.SystemUpdate, null, tint = SeqColors.Teal, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Update available", fontWeight = FontWeight.Bold)
+                    }
+                    Text("Installed: " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")",
+                        color = SeqColors.Muted, fontSize = 12.sp)
+                    Text("New Google Play build: " + updateCode, fontSize = 12.sp)
+                    Text("Update for the latest features and fixes.", color = SeqColors.Muted, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onUpdateLater(updateCode) }) { Text("Later") }
+                        SeqTextButton(onClick = { onUpdateNow(updateCode) }) { Text("Update now") }
+                    }
+                }
+            }
         }
         if (gettingStarted != null) item {
             SequmioGettingStarted(gettingStarted,onGettingStartedSelect,onGettingStartedDismiss)
