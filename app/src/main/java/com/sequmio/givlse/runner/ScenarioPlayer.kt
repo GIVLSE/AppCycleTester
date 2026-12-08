@@ -2,6 +2,8 @@ package com.sequmio.givlse.runner
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
@@ -183,6 +185,24 @@ class ScenarioPlayer(
                     onSuccess = { complete(step) },
                     onFail = { fail(step, "Swipe gesture rejected by Android") }
                 )
+            }
+            ScenarioCodec.COPY_TO_CLIPBOARD -> {
+                if (!isCorrectForeground()) {
+                    retryMissing(step, "Target application is not foreground")
+                    return
+                }
+                val value = step.params.optString("text")
+                if (!ScenarioCodec.validClipboardText(value)) {
+                    fail(step, "Invalid clipboard test value")
+                    return
+                }
+                // Write only the explicitly configured value. Never read existing clipboard
+                // data, include the value in a report, or attempt to bypass Android restrictions.
+                val copied = runCatching {
+                    val clipboard = requireNotNull(service.getSystemService(ClipboardManager::class.java))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Sequmio test data", value))
+                }.isSuccess
+                if (copied) complete(step) else fail(step, "Android refused clipboard copy")
             }
             "INPUT_TEXT" -> {
                 val node = findNode(step)

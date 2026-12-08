@@ -209,7 +209,7 @@ internal fun SequmioAccessSetup(
                         "windows and perform user-approved automated UI tests. While " +
                         "a scenario runs, Sequmio can inspect visible UI text, view IDs, " +
                         "and accessibility descriptions, and perform taps, swipes, Back " +
-                        "and predefined text input. It never auto-approves permission dialogs. " +
+                        "and predefined text input. A scripted clipboard step may replace the clipboard with test text configured by the scenario author; Sequmio does not read existing clipboard contents. It never auto-approves permission dialogs. " +
                         "An optional movable indicator shows the test mode and progress over the selected app only during a run.",
                     color = SeqColors.Muted, fontSize = 14.sp
                 )

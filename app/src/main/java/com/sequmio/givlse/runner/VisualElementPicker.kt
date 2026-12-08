@@ -8,6 +8,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.util.DisplayMetrics
+import android.view.WindowInsets
+import android.widget.ScrollView
+import kotlin.math.roundToInt
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -50,38 +56,120 @@ internal class VisualElementPicker(
     private val wm = service.getSystemService(WindowManager::class.java)
     private var window: View? = null
     private var finished = false
+    private var anchorX: Int? = null
+    private var anchorY: Int? = null
+    private var windowParams: WindowManager.LayoutParams? = null
     private data class Candidate(val bounds: Rect, val id: String, val text: String,
         val desc: String, val enabled: Boolean, val editable: Boolean)
     private fun dp(v: Int) = (v * service.resources.displayMetrics.density).toInt()
+    @Suppress("DEPRECATION")
+    private fun safeBounds(): Rect {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val metrics = wm.currentWindowMetrics
+            val b = Rect(metrics.bounds)
+            val inset = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            b.left += inset.left; b.top += inset.top
+            b.right -= inset.right; b.bottom -= inset.bottom
+            return b
+        }
+        val m = DisplayMetrics()
+        wm.defaultDisplay.getRealMetrics(m)
+        return Rect(0, dp(24), m.widthPixels, (m.heightPixels - dp(48)).coerceAtLeast(dp(25)))
+    }
     private fun button(label: String, action: () -> Unit) = Button(service).apply {
         text = label
+        textSize = 12f
         isAllCaps = false
+        minWidth = 0; minimumWidth = 0
+        minHeight = dp(44); minimumHeight = dp(44)
+        setPadding(dp(7), 0, dp(7), 0)
         setOnClickListener { action() }
     }
     private fun label(value: String) = TextView(service).apply {
-        text = value; textSize = 14f; setTextColor(Color.WHITE)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
+        text = value; textSize = 12f; setTextColor(Color.WHITE)
+        setPadding(dp(6), dp(4), dp(6), dp(4))
     }
     private fun panel() = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.rgb(22, 35, 55))
-        setPadding(dp(8), dp(4), dp(8), dp(4))
+        background = GradientDrawable().apply {
+            setColor(Color.rgb(22, 35, 55))
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), Color.rgb(65, 102, 125))
+        }
+        elevation = dp(6).toFloat()
+        setPadding(dp(5), dp(3), dp(5), dp(3))
+        isClickable = true
+    }
+    // A dedicated grip consumes only its own drag touches; buttons remain normal clicks.
+    private fun grip(move: (Int, Int) -> Unit) = TextView(service).apply {
+        text = "⠿"
+        textSize = 20f
+        setTextColor(Color.rgb(56, 220, 205))
+        gravity = Gravity.CENTER
+        contentDescription = "Drag to move picker"
+        minHeight = dp(44)
+        var lastX = 0f
+        var lastY = 0f
+        setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastX = e.rawX; lastY = e.rawY
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - lastX).roundToInt()
+                    val dy = (e.rawY - lastY).roundToInt()
+                    lastX = e.rawX; lastY = e.rawY
+                    move(dx, dy)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            true
+        }
+    }
+    private fun moveNavigation(root: View, dx: Int, dy: Int) {
+        val p = windowParams ?: return
+        if (window !== root || root.width <= 0 || root.height <= 0) return
+        val safe = safeBounds()
+        p.x = (p.x + dx).coerceIn(safe.left, (safe.right - root.width).coerceAtLeast(safe.left))
+        p.y = (p.y + dy).coerceIn(safe.top, (safe.bottom - root.height).coerceAtLeast(safe.top))
+        anchorX = p.x; anchorY = p.y
+        runCatching { wm.updateViewLayout(root, p) }.onFailure { cancel() }
     }
     private fun attach(view: View, full: Boolean) {
         removeWindow()
+        val safe = safeBounds()
+        val width = if (full) WindowManager.LayoutParams.MATCH_PARENT else minOf(dp(252), safe.width().coerceAtLeast(1))
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            width,
             if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                (if (full) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL),
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            if (!full) {
+                x = (anchorX ?: safe.left + dp(8)).coerceIn(safe.left, (safe.right - width).coerceAtLeast(safe.left))
+                y = (anchorY ?: safe.top + dp(8)).coerceIn(safe.top, safe.bottom.coerceAtLeast(safe.top))
+            }
+        }
         wm.addView(view, params)
         window = view
+        windowParams = params
+        if (!full) {
+            view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r-l != or-ol || b-t != ob-ot) view.post { moveNavigation(view, 0, 0) }
+            }
+            view.post { moveNavigation(view, 0, 0) }
+        }
     }
     private fun removeWindow() {
         window?.let { runCatching { wm.removeView(it) } }
         window = null
+        windowParams = null
     }
     fun cancel(notify: Boolean = true) {
         if (finished) return
@@ -98,13 +186,14 @@ internal class VisualElementPicker(
     /** For an editor selection, allow normal navigation until the user presses Pick. */
     fun startNavigation(): String? = try {
         val root = panel()
-        val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-        val status = label(if (positionOnly) "Navigate to the screen position" else "Navigate to the element")
+        val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val status = label(if (positionOnly) "Navigate · drag to move" else "Choose on screen · drag to move")
         root.addView(status)
-        row.addView(button(if (positionOnly) "Pick position" else "Pick element") {
-            if (!showSelection()) status.text = "Open " + app.label + " and try again."
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(grip { dx, dy -> moveNavigation(root, dx, dy) }, LinearLayout.LayoutParams(dp(28), dp(44)))
+        row.addView(button(if (positionOnly) "Pick position" else "Pick Element") {
+            if (!showSelection() && !finished) status.text = "Open " + app.label + " and try again."
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
         root.addView(row)
         attach(root, false)
         service.startActivity(Intent.makeMainActivity(ComponentName(app.packageName, app.activityClass))
@@ -180,6 +269,27 @@ internal class VisualElementPicker(
         else if (all.isEmpty()) return false
         return try {
             val frame = FrameLayout(service)
+            val controls = panel()
+            val placement = FrameLayout.LayoutParams(minOf(dp(272), safeBounds().width().coerceAtLeast(1)), -2, Gravity.TOP or Gravity.LEFT)
+            fun moveControls(dx: Int, dy: Int) {
+                if (frame.width <= 0 || frame.height <= 0) return
+                val loc = IntArray(2); frame.getLocationOnScreen(loc)
+                val safe = safeBounds()
+                val left = (safe.left - loc[0]).coerceIn(0, frame.width)
+                val top = (safe.top - loc[1]).coerceIn(0, frame.height)
+                val right = (safe.right - loc[0]).coerceIn(left, frame.width)
+                val bottom = (safe.bottom - loc[1]).coerceIn(top, frame.height)
+                val width = minOf(dp(272), (right - left).coerceAtLeast(1))
+                val x = ((anchorX ?: loc[0] + left + dp(8)) - loc[0] + dx)
+                    .coerceIn(left, (right - width).coerceAtLeast(left))
+                val y = ((anchorY ?: loc[1] + top + dp(8)) - loc[1] + dy)
+                    .coerceIn(top, (bottom - controls.height).coerceAtLeast(top))
+                anchorX = x + loc[0]; anchorY = y + loc[1]
+                if (placement.leftMargin != x || placement.topMargin != y || placement.width != width) {
+                    placement.leftMargin = x; placement.topMargin = y; placement.width = width
+                    controls.layoutParams = placement
+                }
+            }
             var picked: PickedElement? = null
             var highlight: Rect? = null
             lateinit var options: LinearLayout
@@ -210,6 +320,7 @@ internal class VisualElementPicker(
                         invalidate()
                         options.removeAllViews()
                         options.visibility = View.VISIBLE
+                        (options.parent as? View)?.visibility = View.VISIBLE
                         val element = picked
                         options.addView(label(if (element == null) {
                             if (positionOnly) "Choose a point inside " + app.label else "No accessible element here. Try another."
@@ -233,33 +344,37 @@ internal class VisualElementPicker(
                                 if (checked == null) cancel() else complete(element, null)
                             }) else options.addView(button("Use selected element") { complete(element, null) })
                         }
-                        options.addView(button("Cancel") { cancel() })
+                        controls.post { moveControls(0, 0) }
                     }
                     return true
                 }
             }
             frame.addView(canvas, FrameLayout.LayoutParams(-1, -1))
-            val top = panel()
-            val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(label(if (positionOnly) "Tap any screen point" else "Tap an element to select"), LinearLayout.LayoutParams(0, -2, 1f))
-            var controlsAtTop = true
-            row.addView(button("Move") {
-                controlsAtTop = !controlsAtTop
-                top.layoutParams = FrameLayout.LayoutParams(-1, -2,
-                    if (controlsAtTop) Gravity.TOP else Gravity.BOTTOM)
-                options.layoutParams = FrameLayout.LayoutParams(-1, -2,
-                    if (controlsAtTop) Gravity.BOTTOM else Gravity.TOP)
-                options.visibility = View.GONE
-                highlight = null
-                canvas.invalidate()
-            })
-            row.addView(button("Cancel") { cancel() })
-            top.addView(row)
-            frame.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-            options = panel()
-            options.visibility = View.GONE
-            frame.addView(options, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(grip { dx, dy -> moveControls(dx, dy) }, LinearLayout.LayoutParams(dp(28), dp(44)))
+            row.addView(label(if (positionOnly) "Tap a screen point" else "Tap an element"), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
+            controls.addView(row)
+            options = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
+            // Bound expanded verification controls in landscape; the grip and Cancel stay visible.
+            val scroll = object : ScrollView(service) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val cap = (safeBounds().height() - dp(64)).coerceAtLeast(dp(48))
+                    super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST))
+                }
+            }.apply {
+                visibility = View.GONE
+                addView(options, FrameLayout.LayoutParams(-1, -2))
+            }
+            controls.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+            frame.addView(controls, placement)
+            val reclamp = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r-l != or-ol || b-t != ob-ot) controls.post { moveControls(0, 0) }
+            }
+            frame.addOnLayoutChangeListener(reclamp)
+            controls.addOnLayoutChangeListener(reclamp)
             attach(frame, true)
+            controls.post { moveControls(0, 0) }
             true
         } catch (_: Exception) { cancel(); false }
     }

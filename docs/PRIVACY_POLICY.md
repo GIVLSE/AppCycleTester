@@ -81,3 +81,6 @@ Joined testers and listing owners may voluntarily post comments and replies. The
 
 ## Private support (1.5.3)
 Signed-in users may send private support messages to the configured Sequmio administrator. Firebase stores the account UID, display name, message text and timestamps. Only that account and the verified administrator may read the conversation. Do not send passwords or sensitive personal information. Administrator devices periodically check Firestore for new support messages and display local notifications without message text. Account deletion removes the user's support conversation.
+
+## Scripted clipboard copy (1.7.2)
+A user-started automated test can overwrite the Android clipboard with predefined test text stored in its scenario. Sequmio does not read or restore previous clipboard contents, or include copied values in QA run reports. Published scenario values are accessible to community testers; use only non-sensitive test text and public test links. Android and other apps may expose or read clipboard contents according to system rules. No additional permission or clipboard monitoring is used.

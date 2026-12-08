@@ -12,7 +12,8 @@ data class TestTarget(
         ExecutionMode.FIXED_DURATION else ExecutionMode.RUN_TEST_CASES,
     val scenarioTimeoutSeconds: Int = 0,
     val selectedCaseKeys: List<String>? = null,
-    val ownerUid: String? = null
+    val ownerUid: String? = null,
+    val publishedScenarioVersion: Long = 0L
 )
 enum class RepeatMode { ONCE, COUNT, ENDLESS }
 data class TestPlan(

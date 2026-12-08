@@ -31,6 +31,7 @@ import com.sequmio.givlse.model.InstalledApp
 import com.sequmio.givlse.model.TestTarget
 import com.sequmio.givlse.model.ExecutionMode
 import com.sequmio.givlse.model.ExecutionPolicy
+import com.sequmio.givlse.data.JoinedPlanSync
 import com.sequmio.givlse.data.ScenarioCodec
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,7 @@ internal fun executionLabel(target: TestTarget): String = when (target.execution
 
 internal fun scenarioTimingLabel(target: TestTarget): String? {
     if (target.executionMode == ExecutionMode.FIXED_DURATION) return null
+    JoinedPlanSync.automaticIssue(target)?.let { return it }
     val cases = runCatching {
         ScenarioCodec.selectCases(target.scenarioJson.orEmpty(), target.packageName, target.selectedCaseKeys)
     }.getOrElse { return "Review test case selection" }

@@ -171,6 +171,40 @@ class ScenarioCodecTest {
         assertEquals("SWIPE", ScenarioCodec.parse(scenario(swipe, assertion()), pkg).steps.first().action)
     }
 
+    @Test fun clipboardCopyRequiresExplicitTestTextAndVerification() {
+        val value = "https://example.org/test"
+        val step = SmartScenarioSteps.newStep(ScenarioCodec.COPY_TO_CLIPBOARD)
+        step.getJSONObject("params").put("text", value)
+        val parsed = ScenarioCodec.parse(scenario(step, click(), assertion()), pkg).steps.first()
+        assertEquals(ScenarioCodec.COPY_TO_CLIPBOARD, parsed.action)
+        assertEquals(value, parsed.params.getString("text"))
+        assertNull(parsed.selector)
+        assertNull(parsed.fallback)
+        assertThrows(IllegalArgumentException::class.java) {
+            ScenarioCodec.parse(scenario(step), pkg)
+        }
+    }
+    @Test fun rejectsInvalidClipboardPayloadsAndSelectors() {
+        for (value in listOf<Any>("", "  ", "a".repeat(4001), 123, JSONObject.NULL)) {
+            val step = SmartScenarioSteps.newStep(ScenarioCodec.COPY_TO_CLIPBOARD)
+            step.getJSONObject("params").put("text", value)
+            assertThrows(IllegalArgumentException::class.java) {
+                ScenarioCodec.parse(scenario(step, assertion()), pkg)
+            }
+        }
+        val valid = SmartScenarioSteps.newStep(ScenarioCodec.COPY_TO_CLIPBOARD)
+        valid.getJSONObject("params").put("text", "a".repeat(4000))
+        assertEquals(4000, ScenarioCodec.parse(scenario(valid, assertion()), pkg)
+            .steps.first().params.getString("text").length)
+        for (invalid in listOf(
+            JSONObject(valid.toString()).put("selector", JSONObject().put("text", "Paste")),
+            JSONObject(valid.toString()).put("fallback_coords", JSONObject().put("x_percent", .5).put("y_percent", .5)),
+            JSONObject(valid.toString()).apply { getJSONObject("params").put("source", "clipboard") })) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ScenarioCodec.parse(scenario(invalid, assertion()), pkg)
+            }
+        }
+    }
     @Test fun rejectsUnknownCommands() {
         assertThrows(IllegalArgumentException::class.java) {
             ScenarioCodec.parse(scenario(JSONObject().put("action", "SHELL")), pkg)

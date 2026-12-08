@@ -101,7 +101,8 @@ class SettingsStore(context: Context) {
                     target.optInt("scenarioTimeoutSeconds", 0).coerceIn(0, 14430),
                     target.optJSONArray("selectedCaseKeys")?.let { arr ->
                         (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-                    }, target.optString("ownerUid", "").takeIf { it.isNotBlank() }))
+                    }, target.optString("ownerUid", "").takeIf { it.isNotBlank() },
+                    target.optLong("publishedScenarioVersion", 0L).coerceAtLeast(0L)))
             }
         }
         TestPlan(
@@ -125,6 +126,7 @@ class SettingsStore(context: Context) {
                 .put("scenarioJson", it.scenarioJson ?: "")
                 .put("origin", it.origin)
                 .put("ownerUid", it.ownerUid ?: "")
+                .put("publishedScenarioVersion", it.publishedScenarioVersion)
                 .put("executionMode", it.executionMode.name)
                 .put("scenarioTimeoutSeconds", it.scenarioTimeoutSeconds)
                 .put("selectedCaseKeys", it.selectedCaseKeys?.let { keys -> JSONArray(keys) } ?: JSONObject.NULL))

@@ -16,6 +16,7 @@ object StepOutcome {
         "CLICK" -> "Click accepted"
         "SWIPE" -> "Swipe completed"
         "INPUT_TEXT" -> "Test input accepted"
+        ScenarioCodec.COPY_TO_CLIPBOARD -> "Clipboard write requested; verify paste/import in a later step"
         "SYSTEM_BACK" -> "Back action accepted"
         "WAIT" -> "Configured wait completed"
         ScenarioCodec.MANUAL_TEST -> "Required manual foreground duration completed; no automated functional assertion"

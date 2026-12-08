@@ -9,14 +9,17 @@ internal object JoinedPlanSync {
     private fun remote(uid: String, app: PublishedApp, installed: InstalledApp): TestTarget? =
         runCatching {
             require(app.status == "published" && app.ownerUid != uid && app.packageName == installed.packageName)
-            val cases = ScenarioCodec.parseAll(app.scenarioJson, app.packageName)
+            // Keep an incompatible published suite visible instead of dropping its app
+            // from the plan. Start preflight blocks unsupported automatic cases.
+            val cases = runCatching { ScenarioCodec.parseAll(app.scenarioJson, app.packageName) }.getOrNull()
             TestTarget(installed.packageName, installed.activityClass, app.name,
-                cases.sumOf { it.totalDurationSec }.coerceIn(1, 7200), app.scenarioJson,
-                "community", ownerUid = uid)
+                cases?.sumOf { it.totalDurationSec }?.coerceIn(1, 7200) ?: 300, app.scenarioJson,
+                "community", executionMode = ExecutionMode.RUN_TEST_CASES, ownerUid = uid,
+                publishedScenarioVersion = app.scenarioVersion)
         }.getOrNull()
 
     private fun refresh(old: TestTarget, fresh: TestTarget): TestTarget {
-        val keys = if (old.scenarioJson.isNullOrBlank()) null else old.selectedCaseKeys
+        val keys = remapSelection(old, fresh)
         val mode = if (old.scenarioJson.isNullOrBlank()) fresh.executionMode else old.executionMode
         val duration = if (mode == ExecutionMode.RUN_TEST_CASES) runCatching {
             ScenarioCodec.selectCases(fresh.scenarioJson.orEmpty(), fresh.packageName, keys)
@@ -24,6 +27,36 @@ internal object JoinedPlanSync {
         }.getOrDefault(fresh.durationSeconds) else old.durationSeconds
         return fresh.copy(executionMode = mode, durationSeconds = duration,
             scenarioTimeoutSeconds = old.scenarioTimeoutSeconds, selectedCaseKeys = keys)
+    }
+
+    // Preserve explicit selections by unique case name/suite when positions change.
+    // Never silently switch to all cases when a selected case was removed or renamed.
+    private fun remapSelection(old: TestTarget, fresh: TestTarget): List<String>? {
+        val selected = old.selectedCaseKeys ?: return null
+        if (old.scenarioJson == fresh.scenarioJson) return selected
+        return runCatching {
+            val before = ScenarioCodec.parseAll(old.scenarioJson.orEmpty(), old.packageName)
+            val after = ScenarioCodec.parseAll(fresh.scenarioJson.orEmpty(), fresh.packageName)
+            val keys = selected.map { key ->
+                val previous = before.withIndex().single { ScenarioCodec.caseKey(it.index, it.value) == key }.value
+                require(before.count { it.name == previous.name && it.suite == previous.suite } == 1)
+                val next = after.withIndex().single { it.value.name == previous.name && it.value.suite == previous.suite }
+                ScenarioCodec.caseKey(next.index, next.value)
+            }
+            keys.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    fun automaticIssue(target: TestTarget): String? {
+        if (target.origin != "community" || target.executionMode == ExecutionMode.FIXED_DURATION) return null
+        return runCatching {
+            ScenarioCodec.parseAll(target.scenarioJson.orEmpty(), target.packageName)
+        }.fold(onSuccess = {
+            if (runCatching { ScenarioCodec.selectCases(target.scenarioJson.orEmpty(), target.packageName, target.selectedCaseKeys) }.isFailure)
+                "Published cases changed; review your selection." else null
+        }, onFailure = {
+            "Published cases are incompatible or invalid. Update Sequmio or contact the developer."
+        })
     }
 
     fun merge(plan: TestPlan, uid: String?, published: List<PublishedApp>?,

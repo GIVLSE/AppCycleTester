@@ -43,6 +43,18 @@ class SmartScenarioStepsTest {
         step.getJSONObject("params").put("text","REPLACE_WITH_TEST_TEXT")
         assertEquals("Enter a safe test value",SmartScenarioSteps.warning(step))
     }
+    @Test fun clipboardActionNeedsTextButNoElement() {
+        val action = ScenarioCodec.COPY_TO_CLIPBOARD
+        assertTrue(action in SmartScenarioSteps.actions)
+        assertFalse(SmartScenarioSteps.requiresElement(action))
+        assertFalse(action in ScenarioCodec.assertionActions)
+        val step = SmartScenarioSteps.newStep(action)
+        assertNotNull(SmartScenarioSteps.warning(step))
+        step.getJSONObject("params").put("text", "https://example.org/test")
+        assertNull(SmartScenarioSteps.warning(step))
+        step.put("selector", JSONObject().put("text", "Paste"))
+        assertNotNull(SmartScenarioSteps.warning(step))
+    }
     @Test fun reorderingPreservesLegacyStepParams() {
         val root = JSONObject()
         SmartScenarioSteps.writeRows(root,listOf(

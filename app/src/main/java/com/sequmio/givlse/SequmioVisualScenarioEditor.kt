@@ -301,6 +301,7 @@ internal fun SequmioVisualScenarioEditor(
                                 val detail = when (action) {
                                     "WAIT" -> msToSeconds(params.optLong("duration_ms", 1000)) + " seconds"
                                     "SWIPE" -> StepUi.direction(params)
+                                    ScenarioCodec.COPY_TO_CLIPBOARD -> "Predefined text · " + params.optString("text").length + " characters"
                                     "ASSERT_TEXT" -> element + " = " + params.optString("expected")
                                     else -> element.ifBlank {
                                         if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) "Screen position" else ""
@@ -490,6 +491,15 @@ internal fun SequmioVisualScenarioEditor(
                         SmartField("Test value", params.optString("text").takeUnless { it == "REPLACE_WITH_TEST_TEXT" }.orEmpty()) {
                             updateParam("text", it)
                         }
+                    }
+                    if (action == ScenarioCodec.COPY_TO_CLIPBOARD) {
+                        Text("This replaces the tester's current clipboard. Published test values are visible to community testers. Never enter private subscription links, passwords or personal data.",
+                            color = SeqColors.Muted, fontSize = 12.sp)
+                        SmartField("Text to copy", params.optString("text")) {
+                            updateParam("text", it.take(ScenarioCodec.MAX_CLIPBOARD_TEXT))
+                        }
+                        Text("${params.optString("text").length}/${ScenarioCodec.MAX_CLIPBOARD_TEXT} · Add a Tap step to paste or import the text.",
+                            color = SeqColors.Muted, fontSize = 11.sp)
                     }
                     if (isCheck || isCondition || action == "WAIT") {
                         val field = if (isCheck || isCondition) "timeout_ms" else "duration_ms"

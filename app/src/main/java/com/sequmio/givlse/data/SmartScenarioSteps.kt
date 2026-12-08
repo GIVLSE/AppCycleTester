@@ -6,7 +6,7 @@ import org.json.JSONObject
 /** Edit individual fields without dropping legacy params, selectors or metadata. */
 internal object SmartScenarioSteps {
     const val TAP_POSITION = "TAP_POSITION" // Editor-only; wire format remains CLICK.
-    val actions = listOf("CLICK", TAP_POSITION, "INPUT_TEXT", "SWIPE", "WAIT", "SYSTEM_BACK")
+    val actions = listOf("CLICK", TAP_POSITION, "INPUT_TEXT", ScenarioCodec.COPY_TO_CLIPBOARD, "SWIPE", "WAIT", "SYSTEM_BACK")
     fun editorAction(step: JSONObject): String = if (step.optString("action") == "CLICK" &&
         step.optJSONObject("params")?.optBoolean("position_only") == true) TAP_POSITION else step.optString("action")
     fun positionCoordinatesValid(step: JSONObject): Boolean {
@@ -31,6 +31,7 @@ internal object SmartScenarioSteps {
         "CLICK" -> "Tap element"
         TAP_POSITION -> "Tap position"
         "INPUT_TEXT" -> "Enter text"
+        ScenarioCodec.COPY_TO_CLIPBOARD -> "Copy to Clipboard"
         "SWIPE" -> "Swipe / scroll"
         "WAIT" -> "Wait"
         "SYSTEM_BACK" -> "Go back"
@@ -47,6 +48,7 @@ internal object SmartScenarioSteps {
         "CLICK" -> "Tap a button or other UI element."
         TAP_POSITION -> "Tap a screen point without an accessibility selector. Layout and orientation must match."
         "INPUT_TEXT" -> "Enter a safe test value into a text field."
+        ScenarioCodec.COPY_TO_CLIPBOARD -> "Copy predefined test text into Android's clipboard. Add a separate Tap element or Tap position step to use the target app's Paste or Import button."
         "SWIPE" -> "Move a finger in a selected direction."
         "WAIT" -> "Pause before the next action."
         "SYSTEM_BACK" -> "Press Android Back."
@@ -83,6 +85,10 @@ internal object SmartScenarioSteps {
             return "Choose a real element"
         if (action == "ASSERT_TEXT" && (params.optString("expected").isBlank() ||
                 params.optString("expected") == "EXPECTED_TEXT")) return "Set expected text"
+        if (action == ScenarioCodec.COPY_TO_CLIPBOARD) {
+            if (step.has("selector") || step.has("fallback_coords")) return "Clipboard copy does not use an element"
+            if (!ScenarioCodec.validClipboardText(params.opt("text"))) return "Enter 1–4000 characters of test text"
+        }
         if (action == "INPUT_TEXT" && (params.optString("text").isBlank() ||
                 params.optString("text") == "REPLACE_WITH_TEST_TEXT")) return "Enter a safe test value"
         if ((action in checks || action in conditions) && params.has("timeout_ms") &&
@@ -98,6 +104,7 @@ internal object SmartScenarioSteps {
             if (action in conditions) put("params", JSONObject().put("timeout_ms", 3000)
                 .put("on_true", ConditionalSteps.NEXT).put("on_false", ConditionalSteps.NEXT))
             if (action == "INPUT_TEXT") put("params", JSONObject().put("clear_before", true))
+            if (action == ScenarioCodec.COPY_TO_CLIPBOARD) put("params", JSONObject().put("text", ""))
         }
     fun swipe(direction: String): JSONObject {
         val coords = when (direction) {

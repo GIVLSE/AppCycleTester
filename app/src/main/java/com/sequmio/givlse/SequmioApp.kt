@@ -151,16 +151,23 @@ internal fun SequmioApp(
         mutableStateOf(ownerUid?.let(store::excludedJoinedApps).orEmpty())
     }
     var joinedRefresh by remember(ownerUid) { mutableIntStateOf(0) }
+    var startRequested by remember(ownerUid) { mutableStateOf(false) }
+    var syncingJoined by remember(ownerUid) { mutableStateOf(false) }
+    var joinedSyncMessage by remember(ownerUid) { mutableStateOf("") }
+    val onPlanPage = page == Page.PLAN
     var lastJoinedRefresh by remember(ownerUid) { mutableIntStateOf(-1) }
     var lastJoinedVerifiedAt by remember(ownerUid) { mutableLongStateOf(-1L) }
     var queuedJoined by remember(ownerUid) {
         mutableStateOf<List<Pair<PublishedApp, InstalledApp>>>(emptyList())
     }
-    LaunchedEffect(ownerUid, permissionRefreshToken, joinedRefresh) {
+    LaunchedEffect(ownerUid, permissionRefreshToken, joinedRefresh, onPlanPage, startRequested) {
         val uid = ownerUid ?: return@LaunchedEffect
+        if (startRequested) return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
-        if (lastJoinedRefresh == joinedRefresh && lastJoinedVerifiedAt >= 0L &&
+        if (!onPlanPage && lastJoinedRefresh == joinedRefresh && lastJoinedVerifiedAt >= 0L &&
             now - lastJoinedVerifiedAt < 120_000L) return@LaunchedEffect
+        syncingJoined = true
+        joinedSyncMessage = "Checking published test cases…"
         try {
             val snapshot = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                 CommunityRepository(account).joinedPublishedApps(uid, force = true)
@@ -169,13 +176,15 @@ internal fun SequmioApp(
                 joinedPublished = snapshot
                 lastJoinedRefresh = joinedRefresh
                 lastJoinedVerifiedAt = android.os.SystemClock.elapsedRealtime()
+                joinedSyncMessage = "Published test cases up to date"
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
             // No authoritative response: retain the last verified snapshot and local plan.
+            joinedSyncMessage = "Could not check updates. Showing saved test cases."
             android.util.Log.w("SequmioSync", "Joined apps sync unavailable", error)
-        }
+        } finally { syncingJoined = false }
     }
     val draftStore = remember(ownerUid) { MyAppDraftStore(context, ownerUid) }
     var ownAppDraft by remember(ownerUid) { mutableStateOf(draftStore.load()) }
@@ -332,8 +341,8 @@ internal fun SequmioApp(
         }
     }
     // A null snapshot means offline / not yet verified, never "no memberships".
-    LaunchedEffect(ownerUid, joinedPublished, excludedJoined, apps, active, durationTarget, queuedJoined) {
-        if (!active && durationTarget == null) {
+    LaunchedEffect(ownerUid, joinedPublished, excludedJoined, apps, active, durationTarget, queuedJoined, startRequested) {
+        if (!active && !startRequested && durationTarget == null) {
             val uid = ownerUid
             if (account.profile?.uid == uid) {
                 var next = JoinedPlanSync.merge(plan, uid, joinedPublished, apps, excludedJoined)
@@ -341,7 +350,10 @@ internal fun SequmioApp(
                     queuedJoined.forEach { (remote, installed) ->
                         if (installed.packageName !in excludedJoined &&
                             apps.any { it.packageName == installed.packageName }) {
-                            next = JoinedPlanSync.addExplicit(next, uid, remote, installed)
+                            // Do not overwrite a newer verified publication with a queued join.
+                            val latest = joinedPublished?.firstOrNull { it.packageName == remote.packageName }
+                            if (latest != null || joinedPublished == null)
+                                next = JoinedPlanSync.addExplicit(next, uid, latest ?: remote, installed)
                         }
                     }
                     queuedJoined = emptyList()
@@ -422,6 +434,7 @@ internal fun SequmioApp(
         page = Page.SETUP
     }
     fun start() {
+        if (startRequested) return
         if (pendingReview != null) { page = Page.RUNNER; return }
         if (plan.targets.isEmpty()) { page = Page.PLAN; return }
         if (plan.targets.any { it.origin == "community" } && !uploadPrefs.enabled) {
@@ -439,9 +452,53 @@ internal fun SequmioApp(
             message = RUNNER_DISCONNECTED_MESSAGE
             return
         }
+        if (plan.targets.any { it.origin == "community" }) {
+            startRequested = true
+            message = "Checking latest published test cases…"
+            return
+        }
         message = CycleAccessibilityService.instance?.let { it.start(plan).orEmpty() }
             ?: RUNNER_DISCONNECTED_MESSAGE
         if (message.isEmpty()) page = Page.RUNNER
+    }
+    // User-started preflight: never launch a saved community suite until its
+    // current publication and membership have been checked on the server.
+    LaunchedEffect(ownerUid, page, startRequested) {
+        if (!startRequested) return@LaunchedEffect
+        val uid = ownerUid
+        try {
+            if (uid == null || page != Page.RUNNER) return@LaunchedEffect
+            val snapshot = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                CommunityRepository(account).joinedPublishedApps(uid, force = true)
+            } ?: error("Sync timed out")
+            if (account.profile?.uid != uid || page != Page.RUNNER || active) return@LaunchedEffect
+            val before = plan
+            val next = JoinedPlanSync.merge(before, uid, snapshot, AppCatalog.list(context), excludedJoined)
+            joinedPublished = snapshot
+            queuedJoined = emptyList()
+            lastJoinedRefresh = joinedRefresh
+            lastJoinedVerifiedAt = android.os.SystemClock.elapsedRealtime()
+            joinedSyncMessage = "Published test cases up to date"
+            if (next != before) setPlan(next)
+            if (before.targets.map { it.packageName } != next.targets.map { it.packageName }) {
+                message = "Community apps changed. Review your Test Plan before starting."
+                return@LaunchedEffect
+            }
+            val invalid = next.targets.firstNotNullOfOrNull { target ->
+                JoinedPlanSync.automaticIssue(target)?.let { target.label + ": " + it }
+            }
+            if (invalid != null) { message = invalid; return@LaunchedEffect }
+            if (!uploadPrefs.enabledFor(uid) || !consent || !isSequmioAccessibilityEnabled(context)) {
+                message = "Review your testing permissions and try again."
+                return@LaunchedEffect
+            }
+            message = CycleAccessibilityService.instance?.let { it.start(next).orEmpty() }
+                ?: RUNNER_DISCONNECTED_MESSAGE
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) {
+            message = "Could not check latest test cases. Connect to the internet and try again."
+            joinedSyncMessage = "Could not check updates. Showing saved test cases."
+        } finally { startRequested = false }
     }
     fun requestStart() = start()
     fun finishOnboarding(destination: Page) {
@@ -523,6 +580,7 @@ internal fun SequmioApp(
                     SequmioHome(
                     plan, runner, connected, systemAccessibilityEnabled, message,
                     onStart = { requestStart() },
+                    starting = startRequested,
                     onEdit = { page = Page.PLAN },
                     onSetup = { openPermissions(Page.RUNNER) },
                     onRetryConnection = refreshRunnerConnection,
@@ -544,7 +602,10 @@ internal fun SequmioApp(
                     )
                 }
                 Page.PLAN -> SequmioPlan(
-                    plan = plan, enabled = !active,
+                    plan = plan, enabled = !active && !startRequested && !syncingJoined,
+                    syncMessage = if (ownerUid != null) joinedSyncMessage else "",
+                    syncing = syncingJoined,
+                    onRefreshCases = if (ownerUid != null) ({ joinedRefresh++ }) else null,
                     onBack = { page = Page.RUNNER },
                     onAdd = { page = Page.PLAN_APP_LIST },
                     onDuration = { durationTarget = it },
@@ -896,7 +957,8 @@ private fun SequmioHome(
     onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit,
     gettingStarted: GettingStartedState? = null,
     onGettingStartedSelect: (Int) -> Unit = {},
-    onGettingStartedDismiss: () -> Unit = {}
+    onGettingStartedDismiss: () -> Unit = {},
+    starting: Boolean = false
 ) {
     val active = runner.phase == RunPhase.RUNNING || runner.phase == RunPhase.PAUSED
     var appsCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -988,8 +1050,8 @@ private fun SequmioHome(
                         }
                     } else {
                         SeqPrimaryButton(
-                            title = if (plan.targets.isEmpty()) "Create Test Plan" else "Start Plan",
-                            onClick = onStart,
+                            title = if (starting) "Checking test cases…" else if (plan.targets.isEmpty()) "Create Test Plan" else "Start Plan",
+                            onClick = onStart, enabled = !starting,
                             modifier = Modifier.fillMaxWidth(),
                             icon = if (plan.targets.isEmpty())
                                 Icons.Outlined.Add else Icons.Outlined.PlayArrow
@@ -1240,11 +1302,19 @@ private fun SequmioPlan(
     onBack: () -> Unit, onAdd: () -> Unit, onDuration: (TestTarget) -> Unit,
     onUp: (Int, Int) -> Unit, onRemove: (String) -> Unit,
     onRepeat: (RepeatMode) -> Unit, onCount: (Int) -> Unit,
-    onLimit: (Int) -> Unit, onSave: () -> Unit
+    onLimit: (Int) -> Unit, onSave: () -> Unit,
+    syncMessage: String = "", syncing: Boolean = false, onRefreshCases: (() -> Unit)? = null
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { SeqTopBar("Test Plan", onBack) }
+        if (onRefreshCases != null) item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(syncMessage.ifBlank { "Published test cases" }, Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Muted)
+                SeqTextButton(onClick = onRefreshCases, enabled = enabled && !syncing) { Text("Refresh cases") }
+            }
+            if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Selected Apps (" + plan.targets.size + ")",
@@ -1283,6 +1353,8 @@ private fun SequmioPlan(
                                 else -> " • edit"
                             }),
                             color = SeqColors.Muted, fontSize = 12.sp)
+                        if (target.origin == "community" && target.publishedScenarioVersion > 0)
+                            Text("Published suite v" + target.publishedScenarioVersion, color = SeqColors.Muted, fontSize = 11.sp)
                         val timing = remember(target) { scenarioTimingLabel(target) }
                         if (timing != null) Text(timing, color = SeqColors.Muted, fontSize = 11.sp)
                     }

@@ -35,10 +35,14 @@ data class ScenarioSpec(
  */
 object ScenarioCodec {
     const val MANUAL_TEST = "MANUAL_TEST"
+    const val COPY_TO_CLIPBOARD = "COPY_TO_CLIPBOARD"
+    const val MAX_CLIPBOARD_TEXT = 4000
+    internal fun validClipboardText(value: Any?): Boolean =
+        value is String && value.isNotBlank() && value.length <= MAX_CLIPBOARD_TEXT
     val allowedSuites = setOf("SMOKE", "REGRESSION", "FEATURE")
     val assertionActions = setOf("ASSERT_EXISTS", "ASSERT_NOT_EXISTS",
         "ASSERT_TEXT", "ASSERT_ENABLED", "ASSERT_SCREEN")
-    private val actions = setOf("WAIT","CLICK","SWIPE","INPUT_TEXT","SYSTEM_BACK", MANUAL_TEST) +
+    private val actions = setOf("WAIT","CLICK","SWIPE","INPUT_TEXT","SYSTEM_BACK", MANUAL_TEST, COPY_TO_CLIPBOARD) +
         assertionActions + ConditionalSteps.actions
 
     /** Legacy scenarios retain the original five-second assertion retry window. */
@@ -150,6 +154,13 @@ object ScenarioCodec {
                             expected != "EXPECTED_TEXT") {
                             "ASSERT_TEXT needs an expected UI value"
                         }
+                    }
+                }
+                COPY_TO_CLIPBOARD -> {
+                    require(!step.has("selector") && !step.has("fallback_coords") &&
+                        params.keys().asSequence().toSet() == setOf("text") &&
+                        validClipboardText(params.opt("text"))) {
+                        "Copy to Clipboard needs 1–4000 characters of nonblank test text and no selector"
                     }
                 }
                 "INPUT_TEXT" -> {
