@@ -31,9 +31,9 @@ class JoinedPlanSyncTest {
     }
     @Test fun refreshPreservesOptionsAndAvoidsDuplicates() {
         val old = sync().targets.single().copy(executionMode = ExecutionMode.LOOP_TEST_CASES,
-            durationSeconds = 90, scenarioTimeoutSeconds = 80, selectedCaseKeys = listOf("selection"))
+            durationSeconds = 90, scenarioTimeoutSeconds = 80, selectedCaseKeys = listOf("0:SMOKE:First"))
         val initial = TestPlan(listOf(old), RepeatMode.COUNT, 4, 7)
-        val revised = app.copy(scenarioJson = scenario("Revised", 22))
+        val revised = app.copy(scenarioJson = scenario("First", 22), scenarioVersion = 2)
         val result = sync(initial, published = listOf(revised))
         val target = result.targets.single()
         assertEquals(revised.scenarioJson, target.scenarioJson)
@@ -41,10 +41,50 @@ class JoinedPlanSyncTest {
         assertEquals(90, target.durationSeconds)
         assertEquals(80, target.scenarioTimeoutSeconds)
         assertEquals(old.selectedCaseKeys, target.selectedCaseKeys)
+        assertEquals(2L, target.publishedScenarioVersion)
         assertEquals(initial.repeatMode, result.repeatMode)
         assertEquals(initial.repeatCount, result.repeatCount)
         assertEquals(initial.maxDurationMinutes, result.maxDurationMinutes)
     }
+    @Test fun newerSuiteReplacesSavedStepsAndRecalculatesDuration() {
+        val before = sync(published = listOf(app.copy(scenarioVersion = 1)))
+        val revised = app.copy(scenarioVersion = 2,
+            scenarioJson = ScenarioCodec.compose(listOf(scenario("First", 40), scenario("Second", 20))))
+        val after = sync(before, published = listOf(revised)).targets.single()
+        assertEquals(revised.scenarioJson, after.scenarioJson)
+        assertEquals(2L, after.publishedScenarioVersion)
+        assertEquals(60, after.durationSeconds)
+        assertNull(JoinedPlanSync.automaticIssue(after))
+    }
+
+    @Test fun reorderedCasesKeepExplicitSelection() {
+        val old = sync().targets.single().copy(selectedCaseKeys = listOf("1:SMOKE:Second"))
+        val revised = app.copy(scenarioJson = ScenarioCodec.compose(listOf(scenario("Second", 45), scenario("First", 15))))
+        val next = sync(TestPlan(listOf(old)), published = listOf(revised)).targets.single()
+        assertEquals(listOf("0:SMOKE:Second"), next.selectedCaseKeys)
+        assertEquals(45, next.durationSeconds)
+        assertNull(JoinedPlanSync.automaticIssue(next))
+    }
+
+    @Test fun deletedSelectionRequiresReviewInsteadOfRunningDifferentCases() {
+        val old = sync().targets.single().copy(selectedCaseKeys = listOf("1:SMOKE:Second"))
+        val revised = app.copy(scenarioJson = scenario("First", 15))
+        val next = sync(TestPlan(listOf(old)), published = listOf(revised)).targets.single()
+        assertEquals(emptyList<String>(), next.selectedCaseKeys)
+        assertNotNull(JoinedPlanSync.automaticIssue(next))
+    }
+
+    @Test fun incompatibleSuiteStaysVisibleButCannotStartAutomaticCases() {
+        val revised = app.copy(scenarioVersion = 3,
+            scenarioJson = JSONObject(scenario("First", 15)).apply {
+                getJSONArray("steps").getJSONObject(0).put("action", "FUTURE_ACTION")
+            }.toString())
+        val next = sync(sync(), published = listOf(revised)).targets.single()
+        assertEquals(revised.scenarioJson, next.scenarioJson)
+        assertEquals(3L, next.publishedScenarioVersion)
+        assertNotNull(JoinedPlanSync.automaticIssue(next))
+    }
+
     @Test fun notInstalledAndUnpublishedDoNotImport() {
         assertTrue(sync(devices = emptyList()).targets.isEmpty())
         assertTrue(sync(sync(), devices = emptyList()).targets.isEmpty())
