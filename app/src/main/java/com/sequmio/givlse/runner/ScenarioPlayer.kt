@@ -202,7 +202,8 @@ class ScenarioPlayer(
                     val clipboard = requireNotNull(service.getSystemService(ClipboardManager::class.java))
                     clipboard.setPrimaryClip(ClipData.newPlainText("Sequmio test data", value))
                 }.isSuccess
-                if (copied) complete(step) else fail(step, "Android refused clipboard copy")
+                if (copied) complete(step, "Clipboard write requested; verify paste/import")
+                else fail(step, "Android refused clipboard copy")
             }
             "INPUT_TEXT" -> {
                 val node = findNode(step)
@@ -404,9 +405,9 @@ class ScenarioPlayer(
         } else later(250L) { pollManual(step) }
     }
 
-    private fun complete(step: ScenarioStep) {
+    private fun complete(step: ScenarioStep, message: String = "Verified") {
         if (stopped) return
-        record(step, "PASS", "Verified")
+        record(step, "PASS", message)
         onStep("Step " + (current + 1) + ": " + step.action + " PASS")
         current++
         stepStartedAt = 0L
