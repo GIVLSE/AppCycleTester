@@ -16,6 +16,8 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.sequmio.givlse.data.HistoryRunSummary
 import com.sequmio.givlse.data.RunReportStore
+import com.sequmio.givlse.data.ManualReview
+import com.sequmio.givlse.data.ManualReviewRequest
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -283,6 +285,19 @@ internal fun SequmioApp(
         }
     }
     val reportRevision by RunReportStore.revision.collectAsState()
+    var reciprocalApp by remember(ownerUid) { mutableStateOf<PublishedApp?>(null) }
+    val pendingReviews by produceState<Pair<String?, List<ManualReviewRequest>>>(
+        null to emptyList(), ownerUid, reportRevision, active) {
+        value = ownerUid to if (active) emptyList() else withContext(Dispatchers.IO) {
+            RunReportStore(context.applicationContext).pendingManualReviews()
+        }
+    }
+    val pendingReview = pendingReviews.second.firstOrNull()?.takeIf { pendingReviews.first == ownerUid }
+    LaunchedEffect(pendingReview, completion?.id) {
+        if (pendingReview != null && completion != null) {
+            completion?.let { RunnerRuntime.dismissCompletion(it.id) }
+        }
+    }
     val progressRevision by com.sequmio.givlse.data.QaProgressStore.revision.collectAsState()
     LaunchedEffect(ownerUid, permissionRefreshToken) {
         ownerUid?.let { com.sequmio.givlse.data.QaProgressSync.enqueue(context,it) }
@@ -403,6 +418,7 @@ internal fun SequmioApp(
         page = Page.SETUP
     }
     fun start() {
+        if (pendingReview != null) { page = Page.RUNNER; return }
         if (plan.targets.isEmpty()) { page = Page.PLAN; return }
         if (plan.targets.any { it.origin == "community" } && !uploadPrefs.enabled) {
             if (ownerUid == null) { message = "Sign in to run community tests."; openSettings() }
@@ -560,6 +576,8 @@ internal fun SequmioApp(
                     onBackToPlan = { page = Page.PLAN },
                     onOpenSettings = { openSettings() },
                     onProgress = { page = Page.QA_PROGRESS },
+                    initialApp = reciprocalApp,
+                    onInitialAppConsumed = { reciprocalApp = null },
                     onJoined = { published, installed ->
                         joinCommunity(published, installed)
                     },
@@ -756,7 +774,8 @@ internal fun SequmioApp(
                 Page.QA_DASHBOARD -> SequmioQaDashboard(
                     appId = ownAppDraft.packageName,
                     account = account,
-                    onBack = { page = Page.MY_APP }
+                    onBack = { page = Page.MY_APP },
+                    onOpenApp = { reciprocalApp = it; page = Page.APP_LIST }
                 )
                 Page.QA_PROGRESS -> SequmioQaProgress(account, joinedPublished, apps,
                     progressRevision, notificationsGranted, requestNotificationPermission,
@@ -840,12 +859,18 @@ internal fun SequmioApp(
         })
     }
     completion?.let { result ->
-        if (page == Page.RUNNER) RunCompletionDialog(result) {
+        if (page == Page.RUNNER && pendingReview == null) RunCompletionDialog(result) {
             if (RunnerRuntime.dismissCompletion(result.id)) {
                 runCatching {
                     context.getSystemService(android.app.NotificationManager::class.java).cancel(411)
                 }
             }
+        }
+    }
+    if (!active && !recorder.recording && reportConsentFor == null &&
+        (page == Page.RUNNER || page == Page.HISTORY)) {
+        pendingReview?.let { request ->
+            ManualVerdictDialog(request, RunReportStore(context.applicationContext))
         }
     }
     durationTarget?.let { target ->
@@ -1085,6 +1110,51 @@ private fun SequmioHome(
             }
         }
     }
+}
+
+@Composable
+private fun ManualVerdictDialog(request: ManualReviewRequest, store: RunReportStore) {
+    var comment by rememberSaveable(request.reportId, request.targetIndex) { mutableStateOf("") }
+    var failed by rememberSaveable(request.reportId, request.targetIndex) { mutableStateOf(false) }
+    var saving by remember(request) { mutableStateOf(false) }
+    var error by remember(request) { mutableStateOf("") }
+    fun submit(passed: Boolean) {
+        saving = true
+        store.reviewManual(request, passed, if (passed) "" else comment) { problem ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                error = problem.orEmpty()
+                if (problem != null) saving = false
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Manual test result") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(request.label, fontWeight = FontWeight.Bold)
+                Text("The required testing time is complete. Did the app work as expected?")
+                Text("Your verdict and failure comment are included in the QA report when sharing is enabled. Do not include personal data or passwords.",
+                    color = SeqColors.Muted, fontSize = 12.sp)
+                if (failed) {
+                    OutlinedTextField(value = comment, onValueChange = { comment = it.take(ManualReview.MAX_COMMENT) },
+                        label = { Text("What went wrong?") }, modifier = Modifier.fillMaxWidth(), enabled = !saving,
+                        supportingText = { Text("${comment.length}/${ManualReview.MAX_COMMENT}") })
+                }
+                if (error.isNotBlank()) Text(error, color = SeqColors.Error)
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving && (!failed || comment.isNotBlank()),
+                onClick = { submit(!failed) }) { Text(if (failed) "Submit Failed" else "Passed") }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = { failed = !failed }) {
+                Text(if (failed) "Back" else "Failed", color = SeqColors.Error)
+            }
+        }
+    )
 }
 
 @Composable
@@ -1432,10 +1502,10 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                                     tint = SeqColors.Muted)
                                 Text(app.label, Modifier.weight(1f), fontSize = 13.sp,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                SeqChip(when (app.outcome) {
+                                SeqChip(if (app.pendingReview) "REVIEW REQUIRED" else when (app.outcome) {
                                     AppPoolOutcome.NOT_EXECUTED -> "NOT RUN"
                                     else -> app.outcome.name
-                                }, when (app.outcome) {
+                                }, if (app.pendingReview) SeqColors.Primary else when (app.outcome) {
                                     AppPoolOutcome.PASSED -> SeqColors.Success
                                     AppPoolOutcome.FAILED -> SeqColors.Error
                                     AppPoolOutcome.ERROR -> Color(0xFFFBBF24)

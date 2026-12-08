@@ -55,7 +55,9 @@ internal fun SequmioCommunityCatalog(
     onJoined: (PublishedApp, InstalledApp) -> Unit,
     onSync: () -> Unit,
     onOwnedTest: (PublishedApp, InstalledApp) -> Unit,
-    onLocalTest: (InstalledApp) -> Unit
+    onLocalTest: (InstalledApp) -> Unit,
+    initialApp: PublishedApp? = null,
+    onInitialAppConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,6 +82,12 @@ internal fun SequmioCommunityCatalog(
         if (app.packageName !in joined && app.packageName !in pending)
             savePending(app.packageName, JoinSteps())
         selected = app
+    }
+    LaunchedEffect(uid, initialApp) {
+        initialApp?.let { app ->
+            if (uid != null && app.ownerUid != uid) openJoin(app)
+            onInitialAppConsumed()
+        }
     }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }

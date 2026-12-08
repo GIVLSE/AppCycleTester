@@ -98,6 +98,7 @@ class RunUploadWorker(context: Context, params: WorkerParameters) :
             ?: return Result.failure()
         // New reports bind to the account present at run start. Never send under a later login.
         if (json.has("testerUid") && json.optString("testerUid") != uid) return Result.success()
+        if (ManualReview.pending(json).isNotEmpty()) return Result.success()
         val targets = json.optJSONArray("targets") ?: return Result.success()
         try {
             for (index in 0 until targets.length()) {

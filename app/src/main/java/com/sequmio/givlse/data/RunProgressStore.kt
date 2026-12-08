@@ -19,8 +19,8 @@ class RunProgressStore(context: Context) {
             .distinct().size
     } catch (_: Exception) { 0 }
 
-    fun recordPassedApps(targets: JSONArray) {
-        val now = LocalDate.now().toString()
+    fun recordPassedApps(targets: JSONArray, day: LocalDate = LocalDate.now()) {
+        val now = day.toString()
         for (i in 0 until targets.length()) {
             val item = targets.optJSONObject(i) ?: continue
             val id = item.optString("packageName")

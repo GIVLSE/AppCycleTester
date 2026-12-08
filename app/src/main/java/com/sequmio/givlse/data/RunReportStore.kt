@@ -120,6 +120,7 @@ class RunReportStore(private val context: Context) {
                 .put("durationSeconds", t.durationSeconds)
                 .put("origin", t.origin).put("accountUid", t.ownerUid.orEmpty())
                 .put("executionMode", t.executionMode.name)
+                .put("manualOnly", ManualReview.isManualOnly(t))
                 .put("outcome", AppPoolOutcome.NOT_EXECUTED.name)
                 .put("scenarioName", t.scenarioJson?.let {
                     runCatching { ScenarioCodec.parseAll(it, t.packageName)
@@ -304,10 +305,11 @@ class RunReportStore(private val context: Context) {
                     json.put("status", status).put("reason", reason)
                         .put("endedAt", endedAt)
                         .put("elapsedSeconds", seconds).put("completedCycles", cycles)
+                    ManualReview.prepare(json)
                     // Keep a terminal checkpoint if archiving fails or process dies.
                     save(json, force = true)
                     saved = archive(json)
-                    if (saved) {
+                    if (saved && ManualReview.pending(json).isEmpty()) {
                         RunProgressStore(context).recordPassedApps(json.optJSONArray("targets") ?: JSONArray())
                     }
                 }
@@ -325,25 +327,62 @@ class RunReportStore(private val context: Context) {
         val arr = JSONArray().put(json)
         val old = runCatching { JSONArray(prefs.getString("history", "[]")) }.getOrDefault(JSONArray())
         val id = json.optString("id")
-        for (i in 0 until minOf(old.length(), 39)) {
-            old.optJSONObject(i)?.takeIf { it.optString("id") != id }?.let { arr.put(it) }
+        for (i in 0 until old.length()) {
+            old.optJSONObject(i)?.takeIf { it.optString("id") != id &&
+                (arr.length() < 40 || ManualReview.pending(it).isNotEmpty()) }?.let { arr.put(it) }
         }
         val saved = prefs.edit().remove("active").putString("history", arr.toString()).commit()
         if (!saved) {
             Log.e("SequmioReports", "History archive commit failed")
             return false
         }
+        if (ManualReview.pending(json).isEmpty()) publishFinal(json)
+        revisionState.value += 1
+        return true
+    }
+
+    private fun publishFinal(json: JSONObject) {
+        val id = json.optString("id")
         runCatching {
             QaProgressStore(context).record(json)
             val uid = json.optString("testerUid")
             if (uid.isNotBlank()) QaProgressSync.enqueue(context, uid)
         }.onFailure { Log.w("SequmioProgress", "Progress scheduling failed", it) }
-        revisionState.value += 1
         if (CloudUploadPrefs(context).enabled) {
             runCatching { CloudRunUploader.enqueue(context, id) }
                 .onFailure { Log.e("SequmioReports", "Upload scheduling failed", it) }
         }
-        return true
+    }
+
+    internal fun pendingManualReviews(): List<ManualReviewRequest> {
+        val uid = QaLocalAccount.uid(context).orEmpty()
+        return recent().flatMap { report ->
+            val json = JSONObject(report.rawJson)
+            if (json.optString("testerUid") == uid) ManualReview.pending(json) else emptyList()
+        }
+    }
+
+    internal fun reviewManual(request: ManualReviewRequest, passed: Boolean, comment: String,
+        onSaved: (String?) -> Unit) {
+        val uid = QaLocalAccount.uid(context).orEmpty()
+        io.execute {
+            val error = runCatching {
+                require(QaLocalAccount.uid(context).orEmpty() == uid) { "Account changed" }
+                val history = JSONArray(prefs.getString("history", "[]"))
+                val json = (0 until history.length()).mapNotNull { history.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == request.reportId && it.optString("testerUid") == uid }
+                    ?: error("Report not found")
+                ManualReview.apply(json, request.targetIndex, passed, comment)
+                require(prefs.edit().putString("history", history.toString()).commit()) { "Could not save verdict" }
+                revisionState.value += 1
+                if (ManualReview.pending(json).isEmpty()) {
+                    publishFinal(json)
+                    runCatching { RunProgressStore(context).recordPassedApps(json.optJSONArray("targets") ?: JSONArray(),
+                        java.time.Instant.ofEpochMilli(json.optLong("endedAt")).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) }
+                }
+            }.exceptionOrNull()?.message
+            onSaved(error)
+        }
     }
 
     fun recent(): List<RunReport> {

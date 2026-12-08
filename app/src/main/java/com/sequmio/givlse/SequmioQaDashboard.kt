@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +34,8 @@ private val QaOther = Color(0xFFFBBF24)
 private enum class DashboardTab { Overview, Cases, Devices, Reports }
 
 @Composable
-internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: () -> Unit) {
+internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: () -> Unit,
+    onOpenApp: (PublishedApp) -> Unit = {}) {
     val uid = account.profile?.uid
     val repository = remember(account) { QaDashboardRepository(account) }
     var data by remember(appId, uid) { mutableStateOf<QaDashboardData?>(null) }
@@ -59,6 +61,9 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     var reportLimit by remember(appId, uid) { mutableIntStateOf(20) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showRoster by remember(appId, uid) { mutableStateOf(false) }
+    if (showRoster) QaRosterDialog(repository, appId, onDismiss = { showRoster = false },
+        onOpenApp = { showRoster = false; onOpenApp(it) })
     var pendingExport by remember(appId, uid) { mutableStateOf<List<QaRun>>(emptyList()) }
     var pendingUid by remember(appId, uid) { mutableStateOf<String?>(null) }
     var exporting by remember(appId, uid) { mutableStateOf(false) }
@@ -277,6 +282,11 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                             QaMetric("Reporting QA", "$active / " + (data?.joined?.toString() ?: "—"), "QA in filters / joined total", Modifier.weight(1f))
                             QaMetric("Case coverage", coverage?.let { "${it.first} / ${it.second}" } ?: "—", "Current published versions", Modifier.weight(1f))
                         }
+                        QaPanel {
+                            QaHeading("Joined QA")
+                            Text("Distinct external accounts · devices are not counted separately", color = SeqColors.Muted, fontSize = 11.sp)
+                            SeqTextButton(onClick = { showRoster = true }) { Text("View QA and their apps") }
+                        }
                         QaPanel { QaHeading("Execution results"); QaCounts(rows)
                             Text("${rows.map(QaAnalytics::device).distinct().size} configurations · Avg. " + qaAverage(rows), color = SeqColors.Muted, fontSize = 12.sp)
                             Text("PASS rate excludes incomplete cases. Results require QA consent. UTC dates.", fontSize = 11.sp, color = SeqColors.Muted)
@@ -362,6 +372,46 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
             }
         }
     }
+}
+
+@Composable
+private fun QaRosterDialog(repository: QaDashboardRepository, appId: String,
+    onDismiss: () -> Unit, onOpenApp: (PublishedApp) -> Unit) {
+    var roster by remember(appId) { mutableStateOf<QaRoster?>(null) }
+    var error by remember(appId) { mutableStateOf("") }
+    LaunchedEffect(repository, appId) {
+        try { roster = repository.roster(appId) }
+        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { error = "Could not load QA. Try again." }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Joined QA") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Self-confirmed testers, excluding you. Only publicly published apps are shown.", fontSize = 12.sp)
+                if (error.isNotBlank()) Text(error, color = SeqColors.Error)
+                else if (roster == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                roster?.let { result ->
+                    if (result.entries.isEmpty()) Text("No external QA in this list.")
+                    if (result.limited) Text("Showing the first 100 membership records.", color = SeqColors.Muted)
+                    result.entries.forEachIndexed { i, entry ->
+                        HorizontalDivider()
+                        Text(entry.apps.firstOrNull()?.ownerName?.takeIf { it.isNotBlank() } ?: "QA ${i + 1}",
+                            fontWeight = FontWeight.Bold)
+                        if (entry.apps.isEmpty()) Text("No published apps", color = SeqColors.Muted, fontSize = 12.sp)
+                        entry.apps.forEach { app ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(app.name, fontWeight = FontWeight.Medium)
+                                    Text(app.packageName, fontSize = 11.sp, color = SeqColors.Muted)
+                                }
+                                TextButton(onClick = { onOpenApp(app) }) { Text("Open test") }
+                            }
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
 @Composable private fun QaPanel(content: @Composable ColumnScope.() -> Unit) {

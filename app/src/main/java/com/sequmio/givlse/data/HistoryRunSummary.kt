@@ -7,7 +7,7 @@ import org.json.JSONObject
 /** A compact read-only view of a saved run. Never use a session verdict as an app verdict.
  * Only read events from that run, not the mixed global device event history.
  */
-internal data class HistoryAppSummary(val packageName: String, val label: String, val outcome: AppPoolOutcome)
+internal data class HistoryAppSummary(val packageName: String, val label: String, val outcome: AppPoolOutcome, val pendingReview: Boolean = false)
 
 internal data class HistoryRunSummary(
     val id: String,
@@ -22,10 +22,12 @@ internal data class HistoryRunSummary(
     val summaryLabel: String
         get() = buildList {
             add("${apps.size} " + if (apps.size == 1) "app" else "apps")
+            val pending = apps.count { it.pendingReview }
+            if (pending > 0) add("$pending Awaiting verdict")
             listOf(AppPoolOutcome.PASSED to "Passed", AppPoolOutcome.FAILED to "Failed",
                 AppPoolOutcome.ERROR to "Error", AppPoolOutcome.NOT_EXECUTED to "Not run")
                 .forEach { (status, label) ->
-                    val count = apps.count { it.outcome == status }
+                    val count = apps.count { !it.pendingReview && it.outcome == status }
                     if (count > 0) add("$count $label")
                 }
         }.joinToString(" · ")
@@ -40,7 +42,7 @@ internal data class HistoryRunSummary(
                     val pkg = target.optString("packageName")
                     add(HistoryAppSummary(pkg, target.optString("label").ifBlank {
                         pkg.ifBlank { "Unknown app" }
-                    }, ReportDetails.appOutcome(target)))
+                    }, ReportDetails.appOutcome(target), target.optBoolean("pendingManualReview")))
                 }
             }
             val rows = json?.optJSONArray("events")

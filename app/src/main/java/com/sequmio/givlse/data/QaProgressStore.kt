@@ -109,6 +109,7 @@ internal class QaProgressStore(context: Context) {
         prefs.edit().putBoolean("sync_blocked:$uid",value).commit()
     }
     fun record(report: JSONObject) {
+        if (ManualReview.pending(report).isNotEmpty()) return
         val uid = report.optString("testerUid").takeIf { it.isNotBlank() } ?: return
         val targets = report.optJSONArray("targets") ?: return
         val end = report.optLong("endedAt").takeIf { it > 0 } ?: return

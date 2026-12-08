@@ -226,6 +226,7 @@ class CommunityRepository(private val account: SequmioAccount) {
         }
         require(app.ownerUid != uid) { "You cannot join your own app." }
         val current = db().collection("apps").document(app.packageName).get().await()
+        require(current.getString("ownerUid") != uid) { "You cannot join your own app." }
         require(current.getString("status") == "published") {
             "The developer has unpublished this app."
         }
@@ -237,6 +238,19 @@ class CommunityRepository(private val account: SequmioAccount) {
                 "joinedAt" to Timestamp.now()
             )).await()
         CloudReadCache.invalidate(uid)
+    }
+
+    internal suspend fun publishedByOwners(owners: Collection<String>): List<PublishedApp> {
+        val uid = requiredUid()
+        val result = mutableListOf<PublishedApp>()
+        for (chunk in owners.distinct().chunked(10)) {
+            val docs = db().collection("apps").whereEqualTo("status", "published")
+                .whereIn("ownerUid", chunk).get(Source.SERVER).await().documents
+            require(requiredUid() == uid) { "Account changed" }
+            result += docs.mapNotNull { fromDocument(it.data.orEmpty()) }
+                .filter { it.status == "published" && it.ownerUid in chunk }
+        }
+        return result.distinctBy { it.packageName }.sortedBy { it.name.lowercase() }
     }
 
     private fun fromDocument(map: Map<String, Any?>): PublishedApp? {

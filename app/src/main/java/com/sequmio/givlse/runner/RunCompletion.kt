@@ -16,6 +16,7 @@ data class RunCompletion(val id: String, val status: String, val reason: String,
 /** Main-thread summary of actual target outcomes, independent of asynchronous report IO. */
 internal class RunCompletionAccumulator(targets: List<TestTarget>) {
     private val id = UUID.randomUUID().toString()
+    private val manualOnly = targets.map(com.sequmio.givlse.data.ManualReview::isManualOnly)
     private val apps = targets.map { AppRunCompletion(it.packageName, it.label) }.toMutableList()
 
     fun record(index: Int, status: String, reason: String) {
@@ -27,7 +28,9 @@ internal class RunCompletionAccumulator(targets: List<TestTarget>) {
     }
 
     fun finish(status: String, reason: String, elapsedSeconds: Long, cycles: Int) =
-        RunCompletion(id, status, reason, elapsedSeconds, cycles, apps.toList())
+        RunCompletion(id, status, reason, elapsedSeconds, cycles, apps.mapIndexed { i, app ->
+            if (manualOnly[i] && app.status == "PASSED") app.copy(status = "REVIEW_REQUIRED", reason = "Manual duration completed; confirm verdict") else app
+        })
 }
 
 /** Dismiss by exact completion ID; Activity recreation does not replay consumed results. */
