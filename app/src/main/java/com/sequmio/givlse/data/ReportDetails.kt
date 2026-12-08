@@ -50,6 +50,7 @@ object ReportDetails {
 
     /** Legacy rows may lack an explicit target outcome. Never inherit session verdict. */
     fun appOutcome(target: JSONObject): AppPoolOutcome {
+        if (target.optBoolean("pendingManualReview")) return AppPoolOutcome.NOT_EXECUTED
         var outcome = AppPoolOutcome.fromExecution(target.optString("outcome"))
         val cases = target.optJSONArray("scenarios") ?: JSONArray()
         for (i in 0 until cases.length()) {

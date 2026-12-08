@@ -340,6 +340,7 @@ class CycleAccessibilityService : AccessibilityService() {
     fun start(newPlan: TestPlan): String? {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (!store.accessConsentGiven()) return "Review the Accessibility disclosure first"
+        if (reports.finalizing) return "Saving the previous test report. Try again shortly."
         if (reports.pendingManualReviews().isNotEmpty()) return "Submit pending manual test verdicts first."
         if (newPlan.targets.any { it.origin == "community" }) {
             val uid = com.sequmio.givlse.data.QaLocalAccount.uid(this)

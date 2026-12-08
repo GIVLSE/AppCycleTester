@@ -34,7 +34,23 @@ internal object ManualReview {
                             } == true
                     } == true
                 }) continue
-            target.put("pendingManualReview", true)
+            // A completed timer is execution evidence, not a functional PASS.
+            target.put("pendingManualReview", true).put("outcome", "NOT_EXECUTED")
+                .put("reason", "Awaiting manual tester verdict")
+            val detail = "Manual duration completed; awaiting tester verdict"
+            for (j in 0 until cases.length()) {
+                val row = requireNotNull(cases.optJSONObject(j))
+                row.put("status", "PENDING_REVIEW").put("reason", detail)
+                val step = requireNotNull(row.optJSONArray("steps")?.optJSONObject(0))
+                step.put("status", "PENDING_REVIEW").put("message", detail)
+                    .put("actualResult", detail)
+            }
+            val aggregate = target.optJSONArray("steps") ?: JSONArray()
+            for (j in 0 until aggregate.length()) {
+                val step = aggregate.optJSONObject(j) ?: continue
+                if (step.optString("action") == ScenarioCodec.MANUAL_TEST)
+                    step.put("status", "PENDING_REVIEW").put("message", detail).put("actualResult", detail)
+            }
         }
     }
     fun pending(report: JSONObject): List<ManualReviewRequest> {
@@ -71,5 +87,9 @@ internal object ManualReview {
         }
         target.put("pendingManualReview", false)
             .put("outcome", if (passed) "PASSED" else "FAILED").put("reason", detail)
+        val events = report.optJSONArray("events") ?: JSONArray()
+        events.put(JSONObject().put("at", System.currentTimeMillis())
+            .put("message", target.optString("label").ifBlank { target.optString("packageName") } + ": " + detail))
+        report.put("events", events)
     }
 }

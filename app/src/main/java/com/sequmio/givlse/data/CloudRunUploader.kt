@@ -21,7 +21,7 @@ import java.util.Date
 import java.util.concurrent.TimeUnit
 
 /** Account-scoped explicit metadata sharing consent. Community testing requires it.
- * Reports include device/build/QA step statuses, never screen text or entered values.
+ * Reports include device/build/QA step statuses and explicitly submitted manual feedback, never captured screen text or input values from tested apps.
  */
 class CloudUploadPrefs(context: Context) {
     private val ctx = context.applicationContext

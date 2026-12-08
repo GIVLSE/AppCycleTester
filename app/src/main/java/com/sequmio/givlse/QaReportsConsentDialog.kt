@@ -48,7 +48,7 @@ internal fun QaReportsConsentDialog(onDismiss: () -> Unit, initialEvidence: Bool
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("QA Reports", fontWeight = FontWeight.SemiBold)
-                Text("Community testing requires automatic QA reports. After a test, Sequmio sends the tested app's developer your tester account ID, device model, Android and app version, scenario and step outcomes, and timings via Firebase. Metadata contains no screenshots or typed text.")
+                Text("Community testing requires automatic QA reports. After a test, Sequmio sends the tested app's developer your tester account ID, device model, Android and app version, scenario and step outcomes, and timings via Firebase. Reports may also contain a manual verdict and feedback that you explicitly submit. Metadata contains no screenshots or text captured from tested apps. Do not include personal information or credentials in feedback.")
                 Text("Screenshot Evidence (optional)", fontWeight = FontWeight.SemiBold)
                 if (supportsEvidence) {
                     Text("With your agreement, a failed required assertion captures the tested app's window and automatically sends the image to its developer via Firebase, without individual review. Screenshots may contain personal or confidential information. Use only test accounts and non-sensitive data.")

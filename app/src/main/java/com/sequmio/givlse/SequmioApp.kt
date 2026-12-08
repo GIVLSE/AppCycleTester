@@ -289,13 +289,17 @@ internal fun SequmioApp(
     val pendingReviews by produceState<Pair<String?, List<ManualReviewRequest>>>(
         null to emptyList(), ownerUid, reportRevision, active) {
         value = ownerUid to if (active) emptyList() else withContext(Dispatchers.IO) {
-            RunReportStore(context.applicationContext).pendingManualReviews()
+            RunReportStore(context.applicationContext).pendingManualReviews(ownerUid)
         }
     }
     val pendingReview = pendingReviews.second.firstOrNull()?.takeIf { pendingReviews.first == ownerUid }
     LaunchedEffect(pendingReview, completion?.id) {
         if (pendingReview != null && completion != null) {
-            completion?.let { RunnerRuntime.dismissCompletion(it.id) }
+            completion?.let { result ->
+                if (RunnerRuntime.dismissCompletion(result.id)) runCatching {
+                    context.getSystemService(android.app.NotificationManager::class.java).cancel(411)
+                }
+            }
         }
     }
     val progressRevision by com.sequmio.givlse.data.QaProgressStore.revision.collectAsState()

@@ -44,23 +44,38 @@ data class QaDashboardData(val runs: List<QaRun>, val digests: List<QaDigest>,
  * Owner-only queries. Uses an equality filter already covered by Firestore
  * security rules; never downloads another developer's private test results.
  */
-internal data class QaRosterEntry(val testerUid: String, val apps: List<PublishedApp>)
-internal data class QaRoster(val entries: List<QaRosterEntry>, val limited: Boolean)
+internal data class QaRosterEntry(val testerUid: String, val apps: List<PublishedApp>, val joinedAt: Long)
+internal data class QaRoster(val entries: List<QaRosterEntry>, val nextCursor: DocumentSnapshot?)
+internal object QaRosterPolicy {
+    fun externalIds(owner: String, ids: List<String>): List<String> =
+        ids.filter { it.isNotBlank() && it != owner }.distinct()
+    fun externalCount(total: Long, self: Long): Long = (total - self).coerceAtLeast(0L)
+}
 
 class QaDashboardRepository(private val account: SequmioAccount) {
     /** Explicit owner-only action; no roster downloads during normal dashboard refresh. */
-    internal suspend fun roster(appId: String): QaRoster {
+    internal suspend fun roster(appId: String, previous: QaRoster? = null): QaRoster {
         val uid = requireNotNull(account.profile?.uid) { "Sign in first" }
         val db = requireNotNull(account.cloudStore()) { "Cloud backend unavailable" }
         val app = CommunityRepository(account).myPublishedApp(appId)
         require(app?.ownerUid == uid) { "Only the listing owner can view QA" }
-        val docs = db.collection("memberships").whereEqualTo("packageName", appId)
-            .whereEqualTo("selfConfirmed", true).limit(101).get(Source.SERVER).await().documents
-        val ids = docs.take(100).mapNotNull { it.getString("userUid") }
-            .filter { it.isNotBlank() && it != uid }.distinct()
+        val query = db.collection("memberships").whereEqualTo("packageName", appId)
+            .whereEqualTo("selfConfirmed", true).orderBy(com.google.firebase.firestore.FieldPath.documentId())
+        val cursor = previous?.nextCursor
+        require(previous == null || cursor != null) { "No more memberships" }
+        val docs = (if (cursor == null) query else query.startAfter(cursor))
+            .limit(51).get(Source.SERVER).await().documents
+        val page = docs.take(50)
+        val memberships = page.groupBy { it.getString("userUid").orEmpty() }
+        val ids = QaRosterPolicy.externalIds(uid, memberships.keys.toList())
+            .filterNot { id -> previous?.entries.orEmpty().any { it.testerUid == id } }
         val apps = CommunityRepository(account).publishedByOwners(ids).groupBy { it.ownerUid }
         require(account.profile?.uid == uid) { "Account changed" }
-        return QaRoster(ids.map { QaRosterEntry(it, apps[it].orEmpty()) }, docs.size > 100)
+        val entries = ids.map { id ->
+            QaRosterEntry(id, apps[id].orEmpty(), memberships[id].orEmpty()
+                .mapNotNull { it.getTimestamp("joinedAt")?.toDate()?.time }.minOrNull() ?: 0L)
+        }
+        return QaRoster(previous?.entries.orEmpty() + entries, page.lastOrNull()?.takeIf { docs.size > 50 })
     }
     /** Count confirmed external accounts; subtract any legacy self-membership. */
     suspend fun joinedCount(appId: String, force: Boolean = false): Long {
@@ -71,8 +86,10 @@ class QaDashboardRepository(private val account: SequmioAccount) {
         val token = CloudReadCache.token()
         val total = db.collection("memberships").whereEqualTo("packageName", appId)
             .whereEqualTo("selfConfirmed", true).count().get(AggregateSource.SERVER).await().count
-        val self = CommunityRepository(account).joined(force).any { it.selfConfirmed && it.packageName == appId }
-        val result = (total - if (self) 1L else 0L).coerceAtLeast(0L)
+        val self = db.collection("memberships").whereEqualTo("userUid", uid)
+            .whereEqualTo("packageName", appId).whereEqualTo("selfConfirmed", true)
+            .count().get(AggregateSource.SERVER).await().count
+        val result = QaRosterPolicy.externalCount(total, self)
         require(account.profile?.uid == uid) { "Account changed" }
         CloudReadCache.put(uid,key,result,token)
         return result

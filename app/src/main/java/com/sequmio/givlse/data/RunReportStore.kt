@@ -45,6 +45,8 @@ class RunReportStore(private val context: Context) {
     private var activeJson: JSONObject? = null
     private var lastSave = 0L
     private var storageError = false
+    @Volatile internal var finalizing = false
+        private set
     private val caseCounts = mutableMapOf<Int, Int>()
 
     private fun dispatch(block: () -> Unit) {
@@ -295,6 +297,7 @@ class RunReportStore(private val context: Context) {
         onSaved: (Boolean) -> Unit = {}) {
         val endedAt = System.currentTimeMillis()
         // Never hold the main thread waiting for the historical report archive.
+        finalizing = true
         io.execute {
             var saved = false
             try {
@@ -318,6 +321,7 @@ class RunReportStore(private val context: Context) {
                 saved = false
             } finally {
                 activeJson = null
+                finalizing = false
                 onSaved(saved && !storageError)
             }
         }
@@ -354,12 +358,15 @@ class RunReportStore(private val context: Context) {
         }
     }
 
-    internal fun pendingManualReviews(): List<ManualReviewRequest> {
-        val uid = QaLocalAccount.uid(context).orEmpty()
-        return recent().flatMap { report ->
-            val json = JSONObject(report.rawJson)
-            if (json.optString("testerUid") == uid) ManualReview.pending(json) else emptyList()
+    internal fun pendingManualReviews(expectedUid: String? = QaLocalAccount.uid(context)): List<ManualReviewRequest> {
+        if (QaLocalAccount.uid(context) != expectedUid) return emptyList()
+        val arr = runCatching { JSONArray(prefs.getString("history", "[]")) }.getOrDefault(JSONArray())
+        val result = (0 until arr.length()).flatMap { i ->
+            val json = arr.optJSONObject(i)
+            if (json != null && json.optString("testerUid") == expectedUid.orEmpty())
+                ManualReview.pending(json) else emptyList()
         }
+        return if (QaLocalAccount.uid(context) == expectedUid) result else emptyList()
     }
 
     internal fun reviewManual(request: ManualReviewRequest, passed: Boolean, comment: String,
@@ -380,7 +387,7 @@ class RunReportStore(private val context: Context) {
                     runCatching { RunProgressStore(context).recordPassedApps(json.optJSONArray("targets") ?: JSONArray(),
                         java.time.Instant.ofEpochMilli(json.optLong("endedAt")).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) }
                 }
-            }.exceptionOrNull()?.message
+            }.exceptionOrNull()?.let { it.message ?: "Could not save verdict" }
             onSaved(error)
         }
     }

@@ -379,6 +379,8 @@ private fun QaRosterDialog(repository: QaDashboardRepository, appId: String,
     onDismiss: () -> Unit, onOpenApp: (PublishedApp) -> Unit) {
     var roster by remember(appId) { mutableStateOf<QaRoster?>(null) }
     var error by remember(appId) { mutableStateOf("") }
+    var loadingMore by remember(appId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(repository, appId) {
         try { roster = repository.roster(appId) }
         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -393,11 +395,12 @@ private fun QaRosterDialog(repository: QaDashboardRepository, appId: String,
                 else if (roster == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 roster?.let { result ->
                     if (result.entries.isEmpty()) Text("No external QA in this list.")
-                    if (result.limited) Text("Showing the first 100 membership records.", color = SeqColors.Muted)
-                    result.entries.forEachIndexed { i, entry ->
+                    result.entries.forEach { entry ->
                         HorizontalDivider()
-                        Text(entry.apps.firstOrNull()?.ownerName?.takeIf { it.isNotBlank() } ?: "QA ${i + 1}",
+                        Text(entry.apps.firstOrNull()?.ownerName?.takeIf { it.isNotBlank() } ?: "QA · " + entry.testerUid.takeLast(6),
                             fontWeight = FontWeight.Bold)
+                        Text("QA · " + entry.testerUid.takeLast(6) + " · Joined " + formatRunDate(entry.joinedAt),
+                            fontSize = 11.sp, color = SeqColors.Muted)
                         if (entry.apps.isEmpty()) Text("No published apps", color = SeqColors.Muted, fontSize = 12.sp)
                         entry.apps.forEach { app ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -409,6 +412,15 @@ private fun QaRosterDialog(repository: QaDashboardRepository, appId: String,
                             }
                         }
                     }
+                    if (result.nextCursor != null) TextButton(enabled = !loadingMore, onClick = {
+                        scope.launch {
+                            loadingMore = true; error = ""
+                            try { roster = repository.roster(appId, result) }
+                            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (_: Exception) { error = "Could not load more QA. Try again." }
+                            finally { loadingMore = false }
+                        }
+                    }) { Text(if (loadingMore) "Loading…" else "Load more QA") }
                 }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })

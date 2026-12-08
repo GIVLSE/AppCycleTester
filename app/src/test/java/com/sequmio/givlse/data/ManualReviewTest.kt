@@ -19,6 +19,9 @@ class ManualReviewTest {
         val r = report()
         ManualReview.prepare(r)
         assertEquals(1, ManualReview.pending(r).size)
+        val pendingTarget = r.getJSONArray("targets").getJSONObject(0)
+        assertEquals("PENDING_REVIEW", pendingTarget.getJSONArray("scenarios").getJSONObject(0).getString("status"))
+        assertEquals(com.sequmio.givlse.model.AppPoolOutcome.NOT_EXECUTED, ReportDetails.appOutcome(pendingTarget))
         assertThrows(IllegalArgumentException::class.java) { ManualReview.apply(r, 0, false, " ") }
         ManualReview.apply(r, 0, false, "Game freezes")
         val target = r.getJSONArray("targets").getJSONObject(0)
