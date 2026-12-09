@@ -13,7 +13,7 @@ import com.sequmio.givlse.runner.RecorderRuntime
 
 /** Only UI language is changed. No process-global Locale.setDefault or cloud preference. */
 internal object AppLanguage {
-    val tags = listOf("", "en", "ru", "nb", "es", "pt-BR", "de", "fr")
+    val tags = listOf("", "en", "ru", "nb", "es", "pt-BR", "de", "fr", "id")
     private const val PREFS = "sequmio_ui_locale"
     private const val KEY = "language"
 
@@ -28,6 +28,7 @@ internal object AppLanguage {
         "pt-BR" -> "Português (Brasil)"
         "de" -> "Deutsch"
         "fr" -> "Français"
+        "id" -> "Bahasa Indonesia"
         else -> system
     }
 
@@ -36,6 +37,7 @@ internal object AppLanguage {
             context.getSystemService(LocaleManager::class.java)?.applicationLocales
                 ?.let { if (it.isEmpty) "" else it[0].toLanguageTag() }.orEmpty()
         } else prefs(context).getString(KEY, "").orEmpty()
+        if (raw == "in" || raw.startsWith("in-")) return "id"
         return raw.takeIf { it in tags }
             ?: Locale.forLanguageTag(raw).language.takeIf { it in tags }
             ?: ""

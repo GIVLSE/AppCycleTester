@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Menjalankan pengujian aplikasi yang dimulai pengguna menggunakan aksesibilitas Android. Selama pengujian, layanan dapat memeriksa elemen antarmuka yang terlihat dan melakukan tindakan yang dikonfigurasi. Tinjau informasi lengkap di Sequmio.</string>
+</resources>
