@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,7 +80,7 @@ private fun SeqNavGlyph(index: Int, tint: Color, glow: Boolean, modifier: Modifi
 
 @Composable
 internal fun SeqNeonNavigation(selected: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("Runner", "App List", "My App", "History")
+    val labels = listOf("Runner", stringResource(R.string.ui_app_list), stringResource(R.string.ui_my_app), stringResource(R.string.ui_history))
     val accents = listOf(SeqColors.Primary, SeqColors.Teal, SeqColors.Primary, SeqColors.Primary)
     Row(
         Modifier.fillMaxWidth().background(Color(0xFF0B1224))

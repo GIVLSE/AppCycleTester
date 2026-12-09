@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -552,7 +554,7 @@ internal fun SequmioApp(
                     letterSpacing = 2.4.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 SeqIconAction(
-                    Icons.Outlined.Settings, "Settings", onClick = { openSettings() },
+                    Icons.Outlined.Settings, stringResource(R.string.ui_settings), onClick = { openSettings() },
                     tint = SeqColors.Primary
                 )
             }
@@ -953,11 +955,11 @@ internal fun SequmioApp(
     }
     if (recordingFinishedGuide && page == Page.SCENARIO_EDITOR) AlertDialog(
         onDismissRequest = { recordingFinishedGuide = false },
-        title = { Text("Recording complete") },
+        title = { Text(stringResource(R.string.ui_recording_complete)) },
         text = { Text(if (ownAppDraft.appType == com.sequmio.givlse.data.AppType.GAME)
             "Your recorded positions are ready. Use + Action to add more steps or edit existing ones. QA will confirm the game result manually."
             else "Your recorded steps are ready. Use + Action, + Verification or + Condition to add steps. Review your test, then save it.") },
-        confirmButton = { SeqDialogButton(onClick = { recordingFinishedGuide = false }) { Text("Edit test case") } })
+        confirmButton = { SeqDialogButton(onClick = { recordingFinishedGuide = false }) { Text(stringResource(R.string.ui_edit_case)) } })
     reportConsentFor?.let { uid ->
         QaReportsConsentDialog(
             initialEvidence = evidenceEnabled,
@@ -1052,15 +1054,15 @@ private fun SequmioHome(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.SystemUpdate, null, tint = SeqColors.Teal, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Update available", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.ui_update_available), fontWeight = FontWeight.Bold)
                     }
                     Text("Installed: " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")",
                         color = SeqColors.Muted, fontSize = 12.sp)
                     Text("New Google Play build: " + updateCode, fontSize = 12.sp)
                     Text("Update for the latest features and fixes.", color = SeqColors.Muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onUpdateLater(updateCode) }) { Text("Later") }
-                        SeqTextButton(onClick = { onUpdateNow(updateCode) }) { Text("Update now") }
+                        TextButton(onClick = { onUpdateLater(updateCode) }) { Text(stringResource(R.string.ui_later)) }
+                        SeqTextButton(onClick = { onUpdateNow(updateCode) }) { Text(stringResource(R.string.ui_update_now)) }
                     }
                 }
             }
@@ -1090,13 +1092,13 @@ private fun SequmioHome(
                 Column(Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SeqSectionTitle(
-                        title = "Test Plan", icon = Icons.Outlined.Assignment,
+                        title = stringResource(R.string.ui_test_plan), icon = Icons.Outlined.Assignment,
                         trailing = {
                             SeqTextButton(onClick = onEdit, enabled = !active) {
                                 Icon(Icons.Outlined.Edit, contentDescription = null,
                                     modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text("Edit", fontSize = 13.sp)
+                                Text(stringResource(R.string.ui_edit), fontSize = 13.sp)
                             }
                         }
                     )
@@ -1106,7 +1108,7 @@ private fun SequmioHome(
                             color = SeqColors.Teal, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             SeqPrimaryButton(
-                                title = if (runner.phase == RunPhase.RUNNING) "Pause" else "Resume",
+                                title = if (runner.phase == RunPhase.RUNNING) stringResource(R.string.ui_pause) else stringResource(R.string.ui_resume),
                                 onClick = if (runner.phase == RunPhase.RUNNING) onPause else onResume,
                                 modifier = Modifier.weight(1f),
                                 enabled = plan.targets.getOrNull(runner.currentIndex)?.executionMode ==
@@ -1124,7 +1126,7 @@ private fun SequmioHome(
                                 Icon(Icons.Outlined.Stop, contentDescription = null,
                                     modifier = Modifier.size(19.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Stop")
+                                Text(stringResource(R.string.ui_stop))
                             }
                         }
                     } else {
@@ -1231,8 +1233,8 @@ private fun SequmioHome(
                             else "Accessibility access is needed to run test plans.",
                             color = SeqColors.Muted, fontSize = 12.sp)
                         if (systemEnabled)
-                            SeqTextButton(onClick = onRetryConnection) { Text("Retry connection") }
-                        SeqTextButton(onClick = onSetup) { Text("Manage permissions") }
+                            SeqTextButton(onClick = onRetryConnection) { Text(stringResource(R.string.ui_retry_connection)) }
+                        SeqTextButton(onClick = onSetup) { Text(stringResource(R.string.ui_manage_permissions)) }
                     } else {
                         Text(
                             if (active) "Running • " + duration(runner.elapsedSeconds)
@@ -1248,7 +1250,7 @@ private fun SequmioHome(
                             Icon(Icons.Outlined.Tune, contentDescription = null,
                                 modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Permissions & access", fontSize = 12.sp)
+                            Text(stringResource(R.string.ui_permissions_access), fontSize = 12.sp)
                         }
                     }
                 }
@@ -1386,11 +1388,11 @@ private fun SequmioPlan(
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { SeqTopBar("Test Plan", onBack) }
+        item { SeqTopBar(stringResource(R.string.ui_test_plan), onBack) }
         if (onRefreshCases != null) item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(syncMessage.ifBlank { "Published test cases" }, Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Muted)
-                SeqTextButton(onClick = onRefreshCases, enabled = enabled && !syncing) { Text("Refresh cases") }
+                SeqTextButton(onClick = onRefreshCases, enabled = enabled && !syncing) { Text(stringResource(R.string.ui_refresh_cases)) }
             }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -1403,7 +1405,7 @@ private fun SequmioPlan(
                     Icon(Icons.Outlined.AddCircleOutline, contentDescription = null,
                         modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text("Add App")
+                    Text(stringResource(R.string.ui_add_app))
                 }
             }
         }
@@ -1450,14 +1452,14 @@ private fun SequmioPlan(
                             enabled = enabled) {
                             Icon(Icons.Outlined.DeleteOutline,
                                 contentDescription = null, modifier = Modifier.size(17.dp))
-                            Text("Remove", fontSize = 11.sp)
+                            Text(stringResource(R.string.ui_remove), fontSize = 11.sp)
                         }
                     }
                 }
             }
         }
         item {
-            Text("Repeat Mode", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_repeat_mode), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(RepeatMode.ONCE to "Once", RepeatMode.COUNT to "N cycles",
                     RepeatMode.ENDLESS to "Endless").forEach { (mode, label) ->
@@ -1484,7 +1486,7 @@ private fun SequmioPlan(
                 Icon(Icons.Outlined.Schedule, contentDescription = null,
                     tint = SeqColors.Teal, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Overall Time Limit", fontSize = 17.sp,
+                Text(stringResource(R.string.ui_overall_time_limit), fontSize = 17.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Switch(checked = plan.maxDurationMinutes > 0,
                     onCheckedChange = { onLimit(if (it) 15 else 0) },
@@ -1509,7 +1511,7 @@ private fun SequmioPlan(
                     color = SeqColors.Muted, fontSize = 12.sp)
             }
         }
-        item { SeqPrimaryButton("Save Plan", onSave, Modifier.fillMaxWidth(), enabled) }
+        item { SeqPrimaryButton(stringResource(R.string.ui_save_plan), onSave, Modifier.fillMaxWidth(), enabled) }
         item { Spacer(Modifier.height(14.dp)) }
     }
 }
@@ -1594,7 +1596,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                         verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon(Icons.Outlined.AssignmentTurnedIn, null,
                             tint = SeqColors.Teal, modifier = Modifier.size(29.dp))
-                        Text("No test runs yet", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.ui_no_runs), fontWeight = FontWeight.SemiBold)
                         Text("Run your first Test Plan to see session results here.",
                             color = SeqColors.Muted, fontSize = 12.sp)
                     }
@@ -1645,7 +1647,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                     }
                     HorizontalDivider(color = SeqColors.Border.copy(alpha = 0.55f))
                     if (report.apps.isEmpty()) {
-                        Text("No app results recorded", color = SeqColors.Muted, fontSize = 12.sp)
+                        Text(stringResource(R.string.ui_no_app_results), color = SeqColors.Muted, fontSize = 12.sp)
                     } else {
                         Text(report.summaryLabel, fontSize = 12.sp, color = SeqColors.Muted,
                             fontWeight = FontWeight.Medium)
@@ -1685,7 +1687,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                         modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.Timeline, null, Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Event Log", fontSize = 12.sp)
+                        Text(stringResource(R.string.ui_event_log), fontSize = 12.sp)
                         Spacer(Modifier.width(5.dp))
                         Text("(" + report.events.size + ")", fontSize = 11.sp,
                             color = SeqColors.Muted)
@@ -1701,7 +1703,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
 private fun HistoryEventLog(report: HistoryRunSummary, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SeqTopBar("Event Log", onBack)
+        SeqTopBar(stringResource(R.string.ui_event_log), onBack)
         Text(historyDate(report.startedAt) + " · " + report.status + " · " +
             report.events.size + " events", fontSize = 12.sp, color = SeqColors.Muted)
         if (report.events.isEmpty()) {

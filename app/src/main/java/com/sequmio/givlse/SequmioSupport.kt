@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -59,7 +61,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
         }
         if (profile == null || db == null) {
             Text("Sign in with Google to contact Sequmio support.", color = SeqColors.Muted)
-            SeqPrimaryButton("Sign in", onSignIn, Modifier.fillMaxWidth())
+            SeqPrimaryButton(stringResource(R.string.ui_sign_in), onSignIn, Modifier.fillMaxWidth())
             return@Column
         }
         if (admin == null) {
@@ -69,7 +71,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
         if (admin == true && selected == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Support inbox", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(R.string.ui_support_inbox), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Latest conversations · private", color = SeqColors.Muted, fontSize = 12.sp)
                 }
                 IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
@@ -92,7 +94,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
                 onDispose { registration.remove() }
             }
             if (listError.isNotBlank()) Text(listError, color = SeqColors.Error)
-            if (threads.isEmpty() && listError.isBlank()) Text("No conversations yet.", color = SeqColors.Muted)
+            if (threads.isEmpty() && listError.isBlank()) Text(stringResource(R.string.ui_no_conversations), color = SeqColors.Muted)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(threads, key = { it.uid }) { thread ->
                     SeqCard(Modifier.fillMaxWidth().clickable { selected = thread }) {
@@ -160,7 +162,7 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!loading && messages.isEmpty() && error.isBlank()) item { Text("No messages yet.", color = SeqColors.Muted) }
+        if (!loading && messages.isEmpty() && error.isBlank()) item { Text(stringResource(R.string.ui_no_messages), color = SeqColors.Muted) }
         items(messages, key = { it.id }) { message ->
             val mine = message.fromSupport == admin
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {

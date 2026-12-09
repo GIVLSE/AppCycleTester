@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,7 +94,7 @@ internal fun SequmioDurationDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Execution mode")
+                Text(stringResource(R.string.ui_execution_mode))
                 if (!target.scenarioJson.isNullOrBlank() && parsed.isFailure)
                     Text("Test cases invalid: " + (parsed.exceptionOrNull()?.message ?: "Review source scenario"),
                         color = SeqColors.Error, fontSize = 12.sp)
@@ -122,7 +124,7 @@ internal fun SequmioDurationDialog(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic timeout", Modifier.weight(1f))
+                        Text(stringResource(R.string.ui_auto_timeout), Modifier.weight(1f))
                         Switch(checked = auto, onCheckedChange = { auto = it })
                     }
                     if (!auto) OutlinedTextField(value = manual,
@@ -140,7 +142,7 @@ internal fun SequmioDurationDialog(
                 if (mode != ExecutionMode.RUN_TEST_CASES) {
                 Text(if (mode == ExecutionMode.FIXED_DURATION) "Manual test time" else "Foreground time for this app")
                 Text(targetTimeLabel(seconds), fontSize = 24.sp, color = SeqColors.Teal)
-                Text("Minutes", color = SeqColors.Muted)
+                Text(stringResource(R.string.ui_minutes), color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SeqTextButton(onClick = { adjust(-60) }, enabled = seconds > 60) {
                         Text("− 1m")
@@ -150,7 +152,7 @@ internal fun SequmioDurationDialog(
                         Text("+ 1m")
                     }
                 }
-                Text("Seconds", color = SeqColors.Muted)
+                Text(stringResource(R.string.ui_seconds), color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SeqTextButton(onClick = { adjust(-1) }, enabled = seconds > 1) {
                         Text("− 1s")
@@ -170,7 +172,7 @@ internal fun SequmioDurationDialog(
             onClick = { onSave(target.copy(durationSeconds = seconds, executionMode = mode,
                 scenarioTimeoutSeconds = if (auto) 0 else timeout?.coerceIn(1, 14430) ?: 0,
                 selectedCaseKeys = if (selectedKeys == allKeys.toSet()) null else allKeys.filter { it in selectedKeys })) }
-        ) { Text("Save") } },
-        dismissButton = { SeqDialogButton(secondary = true, onClick = onDismiss) { Text("Cancel") } }
+        ) { Text(stringResource(R.string.ui_save)) } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } }
     )
 }

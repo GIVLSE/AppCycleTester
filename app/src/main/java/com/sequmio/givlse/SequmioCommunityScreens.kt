@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,7 +75,7 @@ internal fun SequmioAppList(onOpenSettings: () -> Unit, profile: AccountProfile?
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SeqTopBar("App List")
+        SeqTopBar(stringResource(R.string.ui_app_list))
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Discover apps to test", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -155,7 +157,7 @@ internal fun SequmioMyApp(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SeqTopBar("My App")
+        SeqTopBar(stringResource(R.string.ui_my_app))
         Text("Your developer listing", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("Save a local draft now. Publishing requires a Google account, " +
             "server catalog, and at least one runnable E2E scenario.",
@@ -166,7 +168,7 @@ internal fun SequmioMyApp(
                     Text("Not signed in", fontWeight = FontWeight.SemiBold)
                     Text("You can edit a draft offline. Sign in before publishing.",
                         color = SeqColors.Muted)
-                    SeqTextButton(onClick = onOpenSettings) { Text("Open Profile") }
+                    SeqTextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ui_open_profile)) }
                 }
             }
         }
@@ -297,8 +299,8 @@ internal fun SequmioSettings(
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SeqTopBar("Settings", onBack)
-        Text("Profile", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SeqTopBar(stringResource(R.string.ui_settings), onBack)
+        Text(stringResource(R.string.ui_profile), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -328,7 +330,7 @@ internal fun SequmioSettings(
                             ) {
                                 Icon(Icons.Outlined.Logout, contentDescription = null,
                                     modifier = Modifier.size(18.dp))
-                                Text("Sign Out", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                                Text(stringResource(R.string.ui_sign_out), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                                     maxLines = 1, softWrap = false)
                             }
                         }
@@ -393,16 +395,16 @@ internal fun SequmioSettings(
                 onClick = { changeEvidence(!evidenceEnabled) },
                 trailing = { Switch(checked = evidenceEnabled, onCheckedChange = { changeEvidence(it) }) })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.VerifiedUser, "Permissions & Accessibility",
+            SettingsMenuRow(Icons.Outlined.VerifiedUser, stringResource(R.string.ui_permissions_accessibility),
                 "Required for recording and automation", onClick = onPermissions)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
+            SettingsMenuRow(Icons.Outlined.HeadsetMic, stringResource(R.string.ui_support), stringResource(R.string.ui_help_feedback),
                 onClick = onSupport)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.CheckCircle, "Getting Started", "Review the setup guide",
+            SettingsMenuRow(Icons.Outlined.CheckCircle, stringResource(R.string.ui_getting_started), stringResource(R.string.ui_setup_guide),
                 onClick = onGettingStarted)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Info, "About", "App version, build info, and legal",
+            SettingsMenuRow(Icons.Outlined.Info, stringResource(R.string.ui_about), stringResource(R.string.ui_version_legal),
                 onClick = onAbout)
         }
     }
@@ -418,7 +420,7 @@ internal fun SequmioSettings(
                     Text("Share test metadata with the tested app's developer. Required for community testing. Disabling sharing leaves local tests available. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
                         color = SeqColors.Muted, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic sharing", Modifier.weight(1f))
+                        Text(stringResource(R.string.ui_automatic_sharing), Modifier.weight(1f))
                         Switch(checked = shareResults && canShare, enabled = canShare,
                             onCheckedChange = { desired ->
                                 showReports = false
@@ -451,7 +453,7 @@ internal fun SequmioSettings(
                     }
                 }
             },
-            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text("Close") } })
+            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text(stringResource(R.string.ui_close)) } })
     }
     if (confirmSharing) {
         QaReportsConsentDialog(onDismiss = { confirmSharing = false }, onEnable = { includeEvidence ->
@@ -478,11 +480,11 @@ internal fun SequmioSettings(
                     confirmDeletion = false
                     scope.launch { account.deleteAccount() }
                 }, enabled = !account.busy) {
-                    Text("Delete account", color = SeqColors.Error)
+                    Text(stringResource(R.string.ui_delete_account), color = SeqColors.Error)
                 }
             },
             dismissButton = {
-                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text("Cancel") }
+                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text(stringResource(R.string.ui_cancel)) }
             }
         )
     }
@@ -494,7 +496,7 @@ internal fun SequmioAbout(onBack: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SeqTopBar("About", onBack)
+        SeqTopBar(stringResource(R.string.ui_about), onBack)
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -507,13 +509,13 @@ internal fun SequmioAbout(onBack: () -> Unit) {
             }
         }
         SeqCard(Modifier.fillMaxWidth()) {
-            SettingsMenuRow(Icons.Outlined.Description, "Privacy Policy", "",
+            SettingsMenuRow(Icons.Outlined.Description, stringResource(R.string.ui_privacy_policy), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/privacy.html") })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Gavel, "Terms of Service", "",
+            SettingsMenuRow(Icons.Outlined.Gavel, stringResource(R.string.ui_terms), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/terms.html") })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.DeleteOutline, "Account and data deletion", "",
+            SettingsMenuRow(Icons.Outlined.DeleteOutline, stringResource(R.string.ui_account_data_deletion), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/delete-account.html") })
         }
     }
