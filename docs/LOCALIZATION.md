@@ -1,7 +1,11 @@
-# Localization — phase 1 (work in progress)
+# Localization — phase 2 (work in progress)
 
-English is the default. Russian (ru), Norwegian Bokmål (nb), and general Spanish (es) share 90 translated resource keys in ui_strings.xml. Android 13+ exposes the system app language setting via locales_config.xml. Older Android versions use the device locale for now.
+Base release: 1.8.0. Development target: 1.9.0. English (en), Russian (ru), Norwegian Bokmål (nb), and general Spanish (es) share 128 UI resource keys.
 
-Only visible static UI labels were migrated in this phase. Keep Runner, QA Dashboard, QA Reports, PASS/FAIL, PASSED/FAILED/BLOCKED/SKIPPED, suite identifiers, JSON keys and Firestore values stable. Never localize stored IDs, action enums, package names, or user-authored case names. Translate display labels separately from underlying values.
+Settings → App language: system default or one of the four supported languages. Android 13+ uses the platform LocaleManager. Android 8–12 stores the UI preference locally and recreates MainActivity with a localized configuration context. No global Locale.setDefault or Firebase writes. Legacy service and worker localization is not implemented yet. The in-app picker is unavailable during active/starting tests, recording, pending verdicts, or account operations. System language changes outside the app still require regression testing.
 
-Next: complete dynamic strings and plural resources, settings descriptions, editor, onboarding, permission and consent copy, errors, notifications, and in-app language choice. Audit the legacy accessibility service description separately. Validate all locale resource keys, Android build/lint, long translations, activity recreation and active-run safety before merging or releasing. No device/CI verification at this stage.
+Phase 1: navigation and common static UI labels. Phase 2: settings descriptions, profile controls, account deletion confirmation, QA Reports consent, in-app language selector.
+
+Keep Runner, QA Dashboard, QA Reports, PASS/FAIL, PASSED/FAILED/BLOCKED/SKIPPED, suite identifiers, JSON keys, Firestore values and user-authored test names stable. Do not localize stored IDs or action enums.
+
+Remaining: full onboarding, accessibility disclosure, screenshot evidence dialog, editor, recording overlays, dynamic messages, report display, notifications, and resource plurals. Review the legacy accessibility service description separately. Verify translation accuracy (especially consent), build/lint, activity recreation, old/new Android versions and running-test safety before release. No build or device verification performed yet.

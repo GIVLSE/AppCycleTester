@@ -32,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLanguage.activityContext(newBase))
+    }
+
     companion object {
         const val ACTION_SHOW_RUN_RESULT = "com.sequmio.givlse.SHOW_RUN_RESULT"
         const val ACTION_SHOW_SUPPORT = "com.sequmio.givlse.SHOW_SUPPORT"

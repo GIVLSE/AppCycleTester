@@ -889,6 +889,7 @@ internal fun SequmioApp(
                 Page.HISTORY -> SequmioHistory(runReports)
                 Page.SETTINGS -> SequmioSettings(
                     account = account,
+                    canChangeLanguage = !active && !startRequested && !recorder.recording && completion == null && pendingReview == null && reportConsentFor == null && durationTarget == null,
                     reportConsentRevision = reportConsentRevision,
                     qaNameSharing = qaNameDecision == true,
                     onQaNameSharing = { saveNameDecision(it) },
