@@ -31,7 +31,7 @@ data class QaDigest(
 data class QaDashboardData(val runs: List<QaRun>, val digests: List<QaDigest>,
     val joined: Long? = null, val publishedCases: List<QaCaseKey>? = null, val limited: Boolean = false,
     val nextCursor: DocumentSnapshot? = null, val digestsAvailable: Boolean = false,
-    val digestCursor: DocumentSnapshot? = null, val windowDay: String? = null) {
+    val digestCursor: DocumentSnapshot? = null, val windowDay: String? = null, val appName: String = "") {
     val total: Int get() = runs.size
     val pass: Int get() = runs.count { it.status == "PASS" }
     val fail: Int get() = runs.count { it.status == "FAIL" }
@@ -196,9 +196,9 @@ class QaDashboardRepository(private val account: SequmioAccount) {
         val digests = previous?.digests.orEmpty()
         val digestCursor = previous?.digestCursor
         val joined = if (previous != null) previous.joined else optional { joinedCount(appId,force) }
+        val listing = if (previous == null) optional { CommunityRepository(account).myPublishedApp(appId) } else null
         val publishedCases = if (previous != null) previous.publishedCases else optional {
-            val app = CommunityRepository(account).myPublishedApp(appId)
-            require(app != null && app.status == "published")
+            val app = requireNotNull(listing?.takeIf { it.status == "published" })
             ScenarioCodec.parseAll(app.scenarioJson, appId).map {
                 QaCaseKey(it.suite, it.name, it.version.toString(), it.caseId)
             }
@@ -208,7 +208,7 @@ class QaDashboardRepository(private val account: SequmioAccount) {
             (previous?.runs.orEmpty() + runs).distinctBy { it.id }.sortedByDescending { it.endedAt },
             digests, joined, publishedCases, page.size > 100,
             runDocs.lastOrNull()?.takeIf { page.size > 100 }, previous?.digestsAvailable ?: false,
-            digestCursor,today.toString())
+            digestCursor,today.toString(), previous?.appName ?: listing?.name.orEmpty())
         if (previous == null) CloudReadCache.put(uid,key,result,token)
         return result
     }
