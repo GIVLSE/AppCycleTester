@@ -1,6 +1,6 @@
 # Localization — 1.9.0 development
 
-Base release: 1.8.0; release version not bumped until acceptance. English (en), Russian (ru), Norwegian Bokmål (nb), neutral Spanish (es), Brazilian Portuguese (pt-BR), German (de), French (fr), Indonesian (id), Hindi (hi), Vietnamese (vi), Turkish (tr), and Japanese (ja). 779 translatable string resources, 3 plural resource groups. App and service brand names are non-translatable.
+Base release: 1.8.0. Internal testing candidate: 1.9.0 (versionCode 56). Verify that this versionCode is unused in Google Play Console before upload. English (en), Russian (ru), Norwegian Bokmål (nb), neutral Spanish (es), Brazilian Portuguese (pt-BR), German (de), French (fr), Indonesian (id), Hindi (hi), Vietnamese (vi), Turkish (tr), and Japanese (ja). 779 translatable string resources, 3 plural resource groups. App and service brand names are non-translatable.
 
 Settings → Language is a dedicated page. Android 13+ uses LocaleManager; Android 8–12 applies a localized context to MainActivity and localized service/worker strings. The selector blocks changes while tests or recording are active or pending; external system changes require testing.
 
@@ -27,3 +27,7 @@ Vietnamese uses standard Vietnamese (vi). Native review and device acceptance pe
 Turkish uses standard Turkish (tr), with polite instructions. Native review and device acceptance pending.
 
 Japanese uses standard Japanese (ja), polite user-facing instructions and localized count labels. Native review, line breaking and device acceptance pending.
+
+## Internal testing candidate
+
+CI run 48355001383 for a9fa15f passed the localization resource checker, JVM unit tests, debug APK and unsigned release bundle. The subsequent candidate commit changes only version metadata and this document. Before upload, verify the permanent Play upload signature and Firebase configuration. Test upgrade from 1.8.0, all twelve language selections and system default, language retention across restart, on-device typography, blocked language changes during active tests/recording, and a complete Runner/QA Reports smoke test. Promote the same tested AAB to closed testing only after acceptance. Main remains unchanged until acceptance. Play Console versionCode availability and device acceptance are not verified by CI.
