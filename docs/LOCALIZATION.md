@@ -1,6 +1,6 @@
 # Localization — 1.9.0 development
 
-Base release: 1.8.0; release version not bumped until acceptance. English (en), Russian (ru), Norwegian Bokmål (nb), neutral Spanish (es), Brazilian Portuguese (pt-BR), German (de), French (fr), Indonesian (id), and Hindi (hi). 779 translatable string resources, 3 plural resource groups. App and service brand names are non-translatable.
+Base release: 1.8.0; release version not bumped until acceptance. English (en), Russian (ru), Norwegian Bokmål (nb), neutral Spanish (es), Brazilian Portuguese (pt-BR), German (de), French (fr), Indonesian (id), Hindi (hi), and Vietnamese (vi). 779 translatable string resources, 3 plural resource groups. App and service brand names are non-translatable.
 
 Settings → Language is a dedicated page. Android 13+ uses LocaleManager; Android 8–12 applies a localized context to MainActivity and localized service/worker strings. The selector blocks changes while tests or recording are active or pending; external system changes require testing.
 
@@ -8,7 +8,7 @@ Localized: navigation, Settings/Profile, Runner, Plan, History, QA Dashboard, ca
 
 Preserve Runner, QA Dashboard, QA Reports, PASS/FAIL, PASSED/FAILED/BLOCKED/SKIPPED, suite identifiers, action identifiers and JSON keys, Firestore values, test names, package names, device/build metadata, technical diagnostics and raw Event Log. ScenarioUiCopy maps editor-owned display labels; never persist translations into test JSON. Filter sentinels remain canonical. Some legacy notices/validation errors and generated summaries still display English; this is not a guarantee of complete string extraction or linguistic QA.
 
-`python3 scripts/check_localization.py` checks locale key parity, placeholders, plural signatures and Kotlin resource references. Included in Android CI. Before release: build and lint, smoke on Android 13 and newer/older supported versions, verify language persistence/recreation, all eight new locales, long text/consents, active-run safety, and Firestore/Runner regressions. No signed artifact or device acceptance yet.
+`python3 scripts/check_localization.py` checks locale key parity, placeholders, plural signatures and Kotlin resource references. Included in Android CI. Before release: build and lint, smoke on Android 13 and newer/older supported versions, verify language persistence/recreation, all nine new locales, long text/consents, active-run safety, and Firestore/Runner regressions. No signed artifact or device acceptance yet.
 
 Recheck: catalog resource references fixed. Localized known notices at display time; underlying error and success classifications preserved. Added additional editor, duration, progress and onboarding labels. Raw exception details and historical report content stay unchanged.
 
@@ -21,3 +21,5 @@ French uses standard French (fr) with formal vous address and covers all extract
 Indonesian uses standard Bahasa Indonesia (id), with legacy in tag normalization. Device acceptance pending.
 
 Hindi uses standard Hindi (hi), Devanagari script and the same extracted resource inventory. Native review and device typography acceptance pending.
+
+Vietnamese uses standard Vietnamese (vi). Native review and device acceptance pending.

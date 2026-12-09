@@ -9,4 +9,5 @@
     <locale android:name="fr" />
     <locale android:name="id" />
     <locale android:name="hi" />
+    <locale android:name="vi" />
 </locale-config>

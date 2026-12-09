@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Chạy kiểm thử ứng dụng do người dùng khởi tạo bằng trợ năng Android. Trong khi kiểm thử, dịch vụ có thể kiểm tra các phần tử giao diện hiển thị và thực hiện hành động đã cấu hình. Xem thông tin đầy đủ trong Sequmio.</string>
+</resources>
