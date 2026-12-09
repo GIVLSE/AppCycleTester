@@ -167,7 +167,7 @@ internal fun SeqRunnerHero() {
             }
         }
         Text("Sequmio", fontSize=31.sp, fontWeight=FontWeight.Bold)
-        Text("Mobile Test Runner", color=SeqColors.Muted, fontSize=14.sp)
+        Text(stringResource(R.string.audit_runner_subtitle), color=SeqColors.Muted, fontSize=14.sp)
     }
 }
 

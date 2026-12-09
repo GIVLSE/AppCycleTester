@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1] / "app/src/main"
 res = root / "res"
-prefixes = ("ui_", "loc_", "extra_", "final_")
+prefixes = ("ui_", "loc_", "extra_", "final_", "audit_")
 fmt = re.compile(r"%(?:\d+\$)?[ds]|%%")
 def formats(s):
     return Counter(fmt.findall(s))
@@ -40,6 +40,6 @@ for folder in ("values-ru", "values-nb", "values-es"):
     for key, value in base.items():
         assert localized[key] == value, (folder, key, value, localized[key])
 for path in root.rglob("*.kt"):
-    for kind, name in re.findall(r"R\.(string|plurals)\.((?:ui_|loc_|extra_|final_)\w+)", path.read_text(encoding="utf-8")):
+    for kind, name in re.findall(r"R\.(string|plurals)\.((?:ui_|loc_|extra_|final_|audit_)\w+)", path.read_text(encoding="utf-8")):
         assert name in base and base[name][0] == kind, (str(path), kind, name)
 print(f"PASS: {sum(k == 'string' for k, _ in base.values())} translated strings, {sum(k == 'plurals' for k, _ in base.values())} plurals, 4 locales; references and formats checked")

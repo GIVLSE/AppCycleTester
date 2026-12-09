@@ -238,7 +238,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 build = "All builds"; suite = "All suites"; includeOwner = false; resetDetails()
             }) { Text(stringResource(R.string.ui_reset)) } })
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotBlank()) Text(stringResource(R.string.ui_dashboard_error, error), color = SeqColors.Error, fontSize = 12.sp)
+        if (error.isNotBlank()) Text(stringResource(R.string.ui_dashboard_error, localizedNotice(error)), color = SeqColors.Error, fontSize = 12.sp)
         if (data == null) return@Column
         if (data?.limited == true) {
             Text(stringResource(R.string.ui_partial_reports, all.size), color = QaOther, fontSize = 11.sp)
@@ -526,7 +526,7 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
                 compact = true, enabled = !refreshing && !loadingMore)
         }
         if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 13.sp)
+        if (error.isNotBlank()) Text(localizedNotice(error), color = SeqColors.Error, fontSize = 13.sp)
         val result = roster
         if (result != null) LazyColumn(Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),

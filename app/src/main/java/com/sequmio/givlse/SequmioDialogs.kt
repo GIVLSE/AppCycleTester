@@ -96,7 +96,7 @@ internal fun SequmioDurationDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ui_execution_mode))
                 if (!target.scenarioJson.isNullOrBlank() && parsed.isFailure)
-                    Text("Test cases invalid: " + (parsed.exceptionOrNull()?.message ?: "Review source scenario"),
+                    Text(stringResource(R.string.audit_invalid_cases, parsed.exceptionOrNull()?.message ?: stringResource(R.string.audit_review_source)),
                         color = SeqColors.Error, fontSize = 12.sp)
                 listOf(ExecutionMode.FIXED_DURATION to stringResource(R.string.extra_manual_mode),
                     ExecutionMode.RUN_TEST_CASES to stringResource(R.string.extra_run_cases),
@@ -117,9 +117,8 @@ internal fun SequmioDurationDialog(
                             })
                             Column {
                                 Text(spec.name + " v" + spec.version, fontSize = 13.sp)
-                                Text("Estimated Duration: " + targetTimeLabel(spec.totalDurationSec), fontSize = 12.sp)
-                                Text("Timeout: " + targetTimeLabel(ExecutionPolicy.timeout(spec.totalDurationSec,
-                                    if (auto) 0 else timeout ?: 300)), fontSize = 12.sp)
+                                Text(stringResource(R.string.audit_estimated_value, targetTimeLabel(spec.totalDurationSec)), fontSize = 12.sp)
+                                Text(stringResource(R.string.audit_timeout_value, targetTimeLabel(ExecutionPolicy.timeout(spec.totalDurationSec, if (auto) 0 else timeout ?: 300))), fontSize = 12.sp)
                             }
                         }
                     }

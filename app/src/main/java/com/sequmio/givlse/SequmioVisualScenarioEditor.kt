@@ -327,9 +327,9 @@ internal fun SequmioVisualScenarioEditor(
                                 Text(if (isCondition) stringResource(R.string.loc_condition) else if (isCheck) stringResource(R.string.loc_verification) else stringResource(R.string.loc_action), color = tint, fontSize = 10.sp)
                                 Text(localizedScenarioText(StepUi.title(StepUi.editorAction(step))), fontWeight = FontWeight.Bold)
                                 val detail = when (action) {
-                                    "WAIT" -> msToSeconds(params.optLong("duration_ms", 1000)) + " seconds"
+                                    "WAIT" -> stringResource(R.string.audit_wait_value, msToSeconds(params.optLong("duration_ms", 1000)))
                                     "SWIPE" -> localizedScenarioText(StepUi.direction(params))
-                                    ScenarioCodec.COPY_TO_CLIPBOARD -> "Predefined text · " + params.optString("text").length + " characters"
+                                    ScenarioCodec.COPY_TO_CLIPBOARD -> stringResource(R.string.audit_clipboard_chars, params.optString("text").length)
                                     "ASSERT_TEXT" -> element + " = " + params.optString("expected")
                                     else -> element.ifBlank {
                                         if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) stringResource(R.string.loc_screen_position) else ""
@@ -341,7 +341,7 @@ internal fun SequmioVisualScenarioEditor(
                                     color = SeqColors.Muted, fontSize = 11.sp)
                                 if (isCheck || isCondition) Text(stringResource(R.string.final_wait_up, msToSeconds(ScenarioCodec.assertionTimeoutMs(params))),
                                     color = SeqColors.Muted, fontSize = 11.sp)
-                                if (warning != null) Text(warning, color = SeqColors.Error, fontSize = 12.sp)
+                                if (warning != null) Text(localizedScenarioText(warning), color = SeqColors.Error, fontSize = 12.sp)
                             }
                             IconButton(onClick = { editing = i; showAdvanced = false }, enabled = dragging < 0) {
                                 Icon(Icons.Outlined.Edit, stringResource(R.string.loc_edit_step))
@@ -367,7 +367,7 @@ internal fun SequmioVisualScenarioEditor(
             }
 
         }
-        if (validation.isNotBlank()) Text(localizedScenarioText(validation),
+        if (validation.isNotBlank()) Text(localizedNotice(localizedScenarioText(validation)),
             color = if (validation == "Valid scenario") SeqColors.Success else SeqColors.Error)
         SeqPrimaryButton(stringResource(R.string.loc_run_case), onClick = {
             validation = runCatching { onRun(finalDraft()).orEmpty() }.getOrElse { it.message ?: "Unable to run" }
@@ -594,7 +594,7 @@ internal fun SequmioVisualScenarioEditor(
                         }
                     }
                     StepUi.warning(step)?.let { Text(localizedScenarioText(it), color = SeqColors.Error, fontSize = 12.sp) }
-                    if (validation.isNotBlank()) Text(localizedScenarioText(validation), color = SeqColors.Error, fontSize = 12.sp)
+                    if (validation.isNotBlank()) Text(localizedNotice(localizedScenarioText(validation)), color = SeqColors.Error, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { move(index, index - 1) }, enabled = index > 0 && !pickPending) { Text(stringResource(R.string.loc_move_up)) }
                         TextButton(onClick = { move(index, index + 1) }, enabled = index < steps.lastIndex && !pickPending) { Text(stringResource(R.string.loc_move_down)) }

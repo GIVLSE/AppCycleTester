@@ -290,7 +290,7 @@ internal fun SequmioGettingStarted(state: GettingStartedState,onSelect: (Int)->U
                 Icon(Icons.Outlined.FactCheck,null,tint=SeqColors.Primary,modifier=Modifier.size(24.dp))
                 Column(Modifier.weight(1f).clickable {expanded=!expanded}.padding(horizontal=9.dp)) {
                     Text(stringResource(R.string.ui_getting_started),fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                    Text("$count / ${state.checks.size} completed",fontSize=11.sp,color=SeqColors.Muted)
+                    Text(stringResource(R.string.audit_completed_count, count, state.checks.size),fontSize=11.sp,color=SeqColors.Muted)
                 }
                 IconButton(onClick={expanded=!expanded}) {
                     Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,

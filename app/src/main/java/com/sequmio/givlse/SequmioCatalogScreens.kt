@@ -258,7 +258,7 @@ internal fun SequmioCommunityCatalog(
                             Icon(Icons.Outlined.CloudOff, contentDescription = null,
                                 tint = SeqColors.Primary, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text(notice, color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(localizedNotice(notice), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -296,8 +296,8 @@ internal fun SequmioCommunityCatalog(
                                 tint = SeqColors.Teal, modifier = Modifier.size(30.dp))
                             Text(if (search.isBlank()) stringResource(R.string.ui_no_published_yet) else stringResource(R.string.ui_no_loaded_matches),
                                 fontWeight = FontWeight.SemiBold)
-                            Text(if (nextCursor != null) stringResource(R.string.ui_load_search)
-                                else stringResource(R.string.ui_refresh_search), color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(if (nextCursor != null) stringResource(R.string.audit_load_search)
+                                else stringResource(R.string.audit_refresh_search), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -513,7 +513,7 @@ internal fun SequmioCommunityCatalog(
                 }
             }
             }
-            if (notice.isNotBlank()) Text(notice, color = SeqColors.Muted)
+            if (notice.isNotBlank()) Text(localizedNotice(notice), color = SeqColors.Muted)
             if (askReports && uid != null) QaReportsConsentDialog(onDismiss = { askReports = false }, onEnable = { includeEvidence ->
                 val saved = enableQaSharing(context, uid, includeEvidence)
                 if (saved) {
@@ -700,7 +700,7 @@ internal fun SequmioDeveloperApp(
                 enabled = canSwitch, modifier = Modifier.fillMaxWidth())
         }
         if (profile != null && ownedChoices.isNotEmpty()) {
-            SeqGlassButton("Select app · " + form.appName.ifBlank { "New app" },
+            SeqGlassButton(stringResource(R.string.audit_select_app, form.appName.ifBlank { stringResource(R.string.ui_new_app) }),
                 SeqColors.Teal, onClick = { appPicker = true },
                 enabled = canSwitch, modifier = Modifier.fillMaxWidth())
             if (appPicker) AlertDialog(onDismissRequest = { appPicker = false },
@@ -773,7 +773,7 @@ internal fun SequmioDeveloperApp(
         }
         if (notice.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(notice, Modifier.weight(1f),
+                Text(localizedNotice(notice), Modifier.weight(1f),
                     color = if (notice.contains("failed", true)) SeqColors.Error else SeqColors.Success,
                     fontSize = 12.sp)
                 SeqIconAction(Icons.Outlined.Close, stringResource(R.string.ui_dismiss_message), onClick = { notice = "" })
@@ -1118,7 +1118,7 @@ internal fun ManualTestDurationDialog(initialMinutes: Int, title: String, onCanc
                     }
                 }
                 Text(stringResource(R.string.ui_manual_foreground_info), color = SeqColors.Muted, fontSize = 12.sp)
-                if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
+                if (error.isNotBlank()) Text(localizedNotice(error), color = SeqColors.Error, fontSize = 12.sp)
             }
         }, confirmButton = { SeqDialogButton(onClick = {
             runCatching { onConfirm(minutes) }.onFailure { error = it.message ?: "Unable to save manual test" }

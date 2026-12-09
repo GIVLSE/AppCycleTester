@@ -1253,7 +1253,7 @@ private fun SequmioHome(
                         )
                     }
                     if (message.isNotEmpty()) {
-                        Text(message, color = SeqColors.Error, fontSize = 12.sp)
+                        Text(localizedNotice(message), color = SeqColors.Error, fontSize = 12.sp)
                     }
                     if (connected) {
                         SeqTextButton(onClick = onSetup) {

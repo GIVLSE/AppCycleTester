@@ -49,7 +49,7 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                 val status = remember(uid,revision) { store.syncStatus(uid) }
                 Text(status,color=SeqColors.Muted,fontSize=12.sp)
                 val lastSync = remember(uid,revision) { store.lastSync(uid) }
-                if(lastSync > 0) Text("Last successful sync: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync)),color=SeqColors.Muted,fontSize=11.sp)
+                if(lastSync > 0) Text(stringResource(R.string.audit_last_sync, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync))),color=SeqColors.Muted,fontSize=11.sp)
                 SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid,forceRecovery=true) }) { Text(stringResource(R.string.loc_sync_progress)) }
                 Text(stringResource(R.string.loc_progress_privacy),color=SeqColors.Muted,fontSize=11.sp)
             }
@@ -67,7 +67,7 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                             TimePickerDialog(context,{ _,h,m ->
                                 minute=h*60+m;store.setMinute(uid,minute);QaReminderScheduler.reconcile(context)
                             },minute/60,minute%60,true).show()
-                        },enabled=reminder) { Text(String.format(Locale.ROOT,"Reminder time %02d:%02d",minute/60,minute%60)) }
+                        },enabled=reminder) { Text(stringResource(R.string.audit_reminder_time, String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60))) }
                         Text(stringResource(R.string.loc_reminder_info),color=SeqColors.Muted,fontSize=11.sp)
                         if (reminder && !notificationsGranted) SeqTextButton(onClick=requestNotifications) { Text(stringResource(R.string.loc_allow_notifications)) }
                     }
@@ -82,7 +82,7 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                     Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(app.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                            Text("$count / 14 days",color=SeqColors.Teal,fontSize=12.sp)
+                            Text(stringResource(R.string.audit_progress_days, count),color=SeqColors.Teal,fontSize=12.sp)
                         }
                         LinearProgressIndicator(progress={count/14f},modifier=Modifier.fillMaxWidth(),color=SeqColors.Teal)
                         dates.chunked(7).forEach { week ->
