@@ -1,5 +1,8 @@
 package com.sequmio.givlse.data
 
+import com.sequmio.givlse.AppLanguage
+import com.sequmio.givlse.R
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,15 +52,15 @@ class QaReminderWorker(context: Context, params: WorkerParameters) : Worker(cont
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (!manager.areNotificationsEnabled() || QaLocalAccount.uid(applicationContext) != uid) return Result.success()
-        manager.createNotificationChannel(NotificationChannel(QaReminderScheduler.CHANNEL,"QA reminders",NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(QaReminderScheduler.CHANNEL,AppLanguage.activityContext(applicationContext).getString(R.string.extra_reminders_channel),NotificationManager.IMPORTANCE_DEFAULT))
         if (manager.getNotificationChannel(QaReminderScheduler.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
             return Result.success()
         val open = PendingIntent.getActivity(applicationContext,415,
             Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(QaReminderScheduler.ID, NotificationCompat.Builder(applicationContext,QaReminderScheduler.CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("Sequmio daily QA")
-            .setContentText("You have ${pending.size} joined apps not tested today.")
+            .setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(AppLanguage.activityContext(applicationContext).getString(R.string.extra_daily_qa))
+            .setContentText(AppLanguage.activityContext(applicationContext).getString(R.string.extra_pending_apps, pending.size))
             .setContentIntent(open).setAutoCancel(true).build())
         store.markSent(uid,day)
         return Result.success()

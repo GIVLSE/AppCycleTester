@@ -91,9 +91,9 @@ internal fun SequmioAccessSetup(
     val manufacturer = Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)
     val miui = manufacturer in setOf("xiaomi", "redmi", "poco")
     val manualPath = when (manufacturer) {
-        "samsung" -> "Installed apps → Sequmio Runner"
-        "xiaomi", "redmi", "poco" -> "Downloaded apps → Sequmio Runner"
-        else -> "Downloaded / Installed apps → Sequmio Runner"
+        "samsung" -> stringResource(R.string.extra_installed_path)
+        "xiaomi", "redmi", "poco" -> stringResource(R.string.extra_downloaded_path)
+        else -> stringResource(R.string.extra_either_path)
     }
 
     Column(
@@ -207,23 +207,11 @@ internal fun SequmioAccessSetup(
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Sequmio uses Accessibility to launch selected apps, detect active " +
-                        "windows and perform user-approved automated UI tests. While " +
-                        "a scenario runs, Sequmio can inspect visible UI text, view IDs, " +
-                        "and accessibility descriptions, and perform taps, swipes, Back " +
-                        "and predefined text input. A scripted clipboard step may replace the clipboard with test text configured by the scenario author; Sequmio does not read existing clipboard contents. It never auto-approves permission dialogs. " +
-                        "An optional movable indicator shows the test mode and progress over the selected app only during a run.",
+                    stringResource(R.string.extra_access_disclosure_run),
                     color = SeqColors.Muted, fontSize = 14.sp
                 )
                 Text(
-                    "You can also explicitly start a local UI recorder for your own " +
-                        "app. It captures event selectors and approximate scroll actions " +
-                        "as editable scenario steps; text input is saved as a placeholder " +
-                        "instead of collecting the characters typed. Password fields are " +
-                        "excluded. The recorder stores no raw touches, screenshots or video. " +
-                        "Separately, optional Screenshot Evidence can capture a failed test's app window " +
-                        "only with additional explicit consent to automatic transfer to the tested app developer. " +
-                        "You decide whether to publish the edited scenario to Firebase.",
+                    stringResource(R.string.extra_access_disclosure_record),
                     color = SeqColors.Muted, fontSize = 14.sp
                 )
 

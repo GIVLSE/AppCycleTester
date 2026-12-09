@@ -98,9 +98,9 @@ internal fun SequmioDurationDialog(
                 if (!target.scenarioJson.isNullOrBlank() && parsed.isFailure)
                     Text("Test cases invalid: " + (parsed.exceptionOrNull()?.message ?: "Review source scenario"),
                         color = SeqColors.Error, fontSize = 12.sp)
-                listOf(ExecutionMode.FIXED_DURATION to "Manual Test",
-                    ExecutionMode.RUN_TEST_CASES to "Run Test Cases",
-                    ExecutionMode.LOOP_TEST_CASES to "Loop Test Cases").forEach { (option, label) ->
+                listOf(ExecutionMode.FIXED_DURATION to stringResource(R.string.extra_manual_mode),
+                    ExecutionMode.RUN_TEST_CASES to stringResource(R.string.extra_run_cases),
+                    ExecutionMode.LOOP_TEST_CASES to stringResource(R.string.extra_loop_cases)).forEach { (option, label) ->
                     val available = option == ExecutionMode.FIXED_DURATION || cases.isNotEmpty()
                     Row(Modifier.fillMaxWidth().clickable(enabled = available) { mode = option },
                         verticalAlignment = Alignment.CenterVertically) {
@@ -129,18 +129,18 @@ internal fun SequmioDurationDialog(
                     }
                     if (!auto) OutlinedTextField(value = manual,
                         onValueChange = { manual = it.filter(Char::isDigit).take(5) },
-                        label = { Text("Timeout per case (seconds)") },
+                        label = { Text(stringResource(R.string.extra_timeout_case)) },
                         isError = timeout == null || timeout !in 1..14430, singleLine = true)
                     Text(if (mode == ExecutionMode.RUN_TEST_CASES)
-                        "Proceed immediately when the selected cases finish."
-                        else "No new case starts after the duration. The last case may finish.",
+                        stringResource(R.string.extra_immediate_next)
+                        else stringResource(R.string.extra_no_new_case),
                         color = SeqColors.Muted, fontSize = 12.sp)
                 }
                 if (mode == ExecutionMode.FIXED_DURATION) {
-                    Text("Test the app manually during the allotted time. Sequmio opens it and moves to the next app when the timer ends; no scripted test steps are executed.", color = SeqColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.extra_manual_mode_info), color = SeqColors.Muted, fontSize = 12.sp)
                 }
                 if (mode != ExecutionMode.RUN_TEST_CASES) {
-                Text(if (mode == ExecutionMode.FIXED_DURATION) "Manual test time" else "Foreground time for this app")
+                Text(if (mode == ExecutionMode.FIXED_DURATION) stringResource(R.string.extra_manual_time) else stringResource(R.string.extra_foreground_time))
                 Text(targetTimeLabel(seconds), fontSize = 24.sp, color = SeqColors.Teal)
                 Text(stringResource(R.string.ui_minutes), color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +162,7 @@ internal fun SequmioDurationDialog(
                         Text("+ 1s")
                     }
                 }
-                Text("Range: 1 second – 120 minutes", color = SeqColors.Muted, fontSize = 12.sp)
+                Text(stringResource(R.string.extra_duration_range), color = SeqColors.Muted, fontSize = 12.sp)
                 }
             }
         },
