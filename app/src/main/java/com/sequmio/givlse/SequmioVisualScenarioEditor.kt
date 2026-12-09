@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -67,8 +69,8 @@ internal fun SequmioVisualScenarioEditor(
         }
         if (spec == null) {
             Column(Modifier.padding(20.dp)) {
-                SeqTopBar("Manual test", onBack)
-                Text("Invalid manual test. Delete and recreate it.", color = SeqColors.Error)
+                SeqTopBar(stringResource(R.string.ui_manual_test), onBack)
+                Text(stringResource(R.string.loc_invalid_manual), color = SeqColors.Error)
             }
         } else {
             ManualTestDurationDialog(spec.totalDurationSec / 60, spec.name, onCancel = onBack,
@@ -222,17 +224,17 @@ internal fun SequmioVisualScenarioEditor(
     }) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SeqTopBar("Scenario Editor", {
+        SeqTopBar(stringResource(R.string.loc_scenario_editor), {
             if (pickPending) { onCancelPick(); pickPending = false } else requestBack()
         })
         if (pickPending) {
-            Text("Select an element in the target app, or cancel to return.", color = SeqColors.Teal)
-            TextButton(onClick = { onCancelPick(); pickPending = false }) { Text("Cancel selection") }
+            Text(stringResource(R.string.loc_select_element_hint), color = SeqColors.Teal)
+            TextButton(onClick = { onCancelPick(); pickPending = false }) { Text(stringResource(R.string.loc_cancel_selection)) }
         } else {
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(initial.appName.ifBlank { initial.packageName }, fontWeight = FontWeight.Bold)
-                SmartField("Test case name", name) { name = it }
+                SmartField(stringResource(R.string.loc_case_name), name) { name = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf("SMOKE", "FEATURE") + if (startingSuite == "REGRESSION") listOf("REGRESSION") else emptyList())
                         .forEach { option ->
@@ -242,20 +244,20 @@ internal fun SequmioVisualScenarioEditor(
                 }
                 Text("${steps.size} steps · $checks checks · " + if (issues == 0) "Ready to validate" else "$issues to review",
                     color = if (issues == 0) SeqColors.Teal else SeqColors.Error, fontSize = 12.sp)
-                if (startingSuite == "REGRESSION") Text("Editing an approved test requires a new local PASS before Regression approval.",
+                if (startingSuite == "REGRESSION") Text(stringResource(R.string.loc_regression_new_pass),
                     fontSize = 12.sp, color = SeqColors.Muted)
                 TextButton(onClick = { advancedCase = !advancedCase }) {
-                    Text(if (advancedCase) "Hide test settings" else "Test settings")
+                    Text(if (advancedCase) stringResource(R.string.loc_hide_test_settings) else stringResource(R.string.loc_test_settings))
                 }
                 if (advancedCase) {
-                    SmartField("Estimated duration (seconds)", duration, numeric = true) { duration = it }
+                    SmartField(stringResource(R.string.loc_estimated_seconds), duration, numeric = true) { duration = it }
                     val seconds = duration.toIntOrNull()
                     Text("Automatic timeout: " + if (seconds != null && seconds in 5..7200)
                         targetTimeLabel(com.sequmio.givlse.model.ExecutionPolicy.timeout(seconds, 0)) else "Not set",
                         color = SeqColors.Muted, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = loop, onCheckedChange = { loop = it })
-                        Text("Legacy loop setting")
+                        Text(stringResource(R.string.loc_legacy_loop))
                     }
                     TextButton(onClick = {
                         if (showJson) {
@@ -274,23 +276,23 @@ internal fun SequmioVisualScenarioEditor(
                             rawJson = snapshot().toString(2)
                             showJson = true
                         }
-                    }) { Text(if (showJson) "Visual editor" else "Advanced JSON") }
+                    }) { Text(if (showJson) stringResource(R.string.loc_visual_editor) else stringResource(R.string.loc_advanced_json)) }
                 }
             }
         }
         if (showJson) {
-            SmartField("Advanced scenario JSON", rawJson, multiline = true) { rawJson = it }
+            SmartField(stringResource(R.string.loc_scenario_json), rawJson, multiline = true) { rawJson = it }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeqGlassButton("+ Action", SeqColors.Primary, onClick = { addKind = "action" },
+                SeqGlassButton(stringResource(R.string.loc_add_action), SeqColors.Primary, onClick = { addKind = "action" },
                     enabled = steps.size < 50, modifier = Modifier.weight(1f))
-                SeqGlassButton("+ Verification", SeqColors.Teal, onClick = { addKind = "check" },
+                SeqGlassButton(stringResource(R.string.loc_add_verification), SeqColors.Teal, onClick = { addKind = "check" },
                     enabled = !gameMode && steps.size < 50, modifier = Modifier.weight(1f))
             }
-            SeqGlassButton("+ Condition", SeqColors.Teal, onClick = { addKind = "condition" },
+            SeqGlassButton(stringResource(R.string.loc_add_condition), SeqColors.Teal, onClick = { addKind = "condition" },
                 enabled = !gameMode && steps.size < 50, modifier = Modifier.fillMaxWidth())
-            if (gameMode) Text("Game playback: actions only. QA confirms the result manually.", color = SeqColors.Muted, fontSize = 13.sp)
-            else if (checks == 0) Text("Add a verification to tell Sequmio what should happen.", color = SeqColors.Error, fontSize = 13.sp)
+            if (gameMode) Text(stringResource(R.string.loc_game_actions_only), color = SeqColors.Muted, fontSize = 13.sp)
+            else if (checks == 0) Text(stringResource(R.string.loc_add_check_hint), color = SeqColors.Error, fontSize = 13.sp)
             rowObjects.forEachIndexed { i, step ->
                 val action = step.optString("action")
                 val isCheck = action in StepUi.checks
@@ -322,7 +324,7 @@ internal fun SequmioVisualScenarioEditor(
                             Icon(if (isCheck) Icons.Outlined.CheckCircle else Icons.Outlined.PlayArrow,
                                 null, tint = tint, modifier = Modifier.size(23.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
-                                Text(if (isCondition) "Condition" else if (isCheck) "Verification" else "Action", color = tint, fontSize = 10.sp)
+                                Text(if (isCondition) stringResource(R.string.loc_condition) else if (isCheck) stringResource(R.string.loc_verification) else stringResource(R.string.loc_action), color = tint, fontSize = 10.sp)
                                 Text(StepUi.title(StepUi.editorAction(step)), fontWeight = FontWeight.Bold)
                                 val detail = when (action) {
                                     "WAIT" -> msToSeconds(params.optLong("duration_ms", 1000)) + " seconds"
@@ -330,7 +332,7 @@ internal fun SequmioVisualScenarioEditor(
                                     ScenarioCodec.COPY_TO_CLIPBOARD -> "Predefined text · " + params.optString("text").length + " characters"
                                     "ASSERT_TEXT" -> element + " = " + params.optString("expected")
                                     else -> element.ifBlank {
-                                        if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) "Screen position" else ""
+                                        if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) stringResource(R.string.loc_screen_position) else ""
                                     }
                                 }
                                 if (detail.isNotBlank()) Text(detail.take(100), color = SeqColors.Muted, fontSize = 12.sp)
@@ -342,9 +344,9 @@ internal fun SequmioVisualScenarioEditor(
                                 if (warning != null) Text(warning, color = SeqColors.Error, fontSize = 12.sp)
                             }
                             IconButton(onClick = { editing = i; showAdvanced = false }, enabled = dragging < 0) {
-                                Icon(Icons.Outlined.Edit, "Edit step")
+                                Icon(Icons.Outlined.Edit, stringResource(R.string.loc_edit_step))
                             }
-                            Icon(Icons.Outlined.DragHandle, "Hold and drag to reorder",
+                            Icon(Icons.Outlined.DragHandle, stringResource(R.string.loc_drag_reorder),
                                 tint = if (selected) SeqColors.Teal else SeqColors.Muted,
                                 modifier = Modifier.size(36.dp).pointerInput(i, steps.size) {
                                     detectDragGesturesAfterLongPress(onDragStart = {
@@ -367,22 +369,22 @@ internal fun SequmioVisualScenarioEditor(
         }
         if (validation.isNotBlank()) Text(validation,
             color = if (validation == "Valid scenario") SeqColors.Success else SeqColors.Error)
-        SeqPrimaryButton("Run Test Case", onClick = {
+        SeqPrimaryButton(stringResource(R.string.loc_run_case), onClick = {
             validation = runCatching { onRun(finalDraft()).orEmpty() }.getOrElse { it.message ?: "Unable to run" }
         }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow, enabled = !pickPending)
-        SeqGlassButton("Save Test Case", SeqColors.Teal, onClick = {
+        SeqGlassButton(stringResource(R.string.loc_save_case), SeqColors.Teal, onClick = {
             validation = runCatching { onSave(finalDraft()); "Saved" }.getOrElse { it.message ?: "Fix scenario errors" }
         }, modifier = Modifier.fillMaxWidth(), enabled = !pickPending)
         TextButton(onClick = {
             validation = runCatching { finalDraft(); "Valid scenario" }.getOrElse { it.message ?: "Invalid scenario" }
-        }) { Text("Validate") }
-        Text("Changes stay on this device until you update the published listing.",
+        }) { Text(stringResource(R.string.loc_validate)) }
+        Text(stringResource(R.string.loc_local_changes),
             color = SeqColors.Muted, fontSize = 12.sp)
         }
     }
     }
     if (addKind.isNotBlank() && (!gameMode || addKind == "action")) AlertDialog(onDismissRequest = { addKind = "" },
-        title = { Text(when (addKind) { "check" -> "Add Verification"; "condition" -> "Add Condition"; else -> "Add Action" }) },
+        title = { Text(when (addKind) { "check" -> stringResource(R.string.loc_add_verification_title); "condition" -> stringResource(R.string.loc_add_condition_title); else -> stringResource(R.string.loc_add_action_title) }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 (when (addKind) { "check" -> StepUi.checks; "condition" -> StepUi.conditions; else -> StepUi.actions }).forEach { action ->
@@ -402,7 +404,7 @@ internal fun SequmioVisualScenarioEditor(
                     }
                 }
             }
-        }, confirmButton = { SeqDialogButton(secondary = true, onClick = { addKind = "" }) { Text("Cancel") } })
+        }, confirmButton = { SeqDialogButton(secondary = true, onClick = { addKind = "" }) { Text(stringResource(R.string.ui_cancel)) } })
     if (editing in steps.indices && !showJson && !pickPending) {
         val index = editing
         val step = JSONObject(steps[index])
@@ -447,16 +449,16 @@ internal fun SequmioVisualScenarioEditor(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(StepUi.explanation(StepUi.editorAction(step)), color = SeqColors.Muted, fontSize = 13.sp)
                     if (StepUi.requiresElement(action)) {
-                        Text(if (positionOnly) "Selected position" else "Selected element", fontWeight = FontWeight.SemiBold)
+                        Text(if (positionOnly) stringResource(R.string.loc_selected_position) else stringResource(R.string.loc_selected_element), fontWeight = FontWeight.SemiBold)
                         Text(StepUi.elementLabel(step).ifBlank {
-                            if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) "Screen position" else "Not selected"
+                            if (action == "CLICK" && step.optJSONObject("fallback_coords") != null) stringResource(R.string.loc_screen_position) else stringResource(R.string.loc_not_selected)
                         })
                         if (positionOnly && StepUi.positionCoordinatesValid(step)) {
                             val coords = step.getJSONObject("fallback_coords")
                             Text("X: " + (coords.getDouble("x_percent") * 100).toInt() + "% · Y: " +
                                 (coords.getDouble("y_percent") * 100).toInt() + "%", color = SeqColors.Muted)
                         }
-                        SeqGlassButton(if (pickPending) "Selecting…" else if (positionOnly) "Choose position on screen" else "Choose on screen", SeqColors.Teal,
+                        SeqGlassButton(if (pickPending) stringResource(R.string.loc_selecting) else if (positionOnly) stringResource(R.string.loc_choose_position) else stringResource(R.string.loc_choose_screen), SeqColors.Teal,
                             onClick = { capture() }, enabled = !pickPending, modifier = Modifier.fillMaxWidth())
                         if (action in StepUi.checks || isCondition) {
                             val prior = rowObjects.take(index).filter { StepUi.hasSelector(it) }.distinctBy {
@@ -464,7 +466,7 @@ internal fun SequmioVisualScenarioEditor(
                             }
                             if (prior.isNotEmpty() && !gameMode) {
                                 var previousOpen by remember { mutableStateOf(false) }
-                                TextButton(onClick = { previousOpen = !previousOpen }) { Text("Use element from earlier step") }
+                                TextButton(onClick = { previousOpen = !previousOpen }) { Text(stringResource(R.string.loc_earlier_element)) }
                                 if (previousOpen) prior.forEach { old ->
                                     TextButton(onClick = {
                                         change(index) {
@@ -478,10 +480,10 @@ internal fun SequmioVisualScenarioEditor(
                         }
                     }
                     if (isCondition) {
-                        SmartField("Visible text (exact, ignores case)", selector.optString("text")) {
+                        SmartField(stringResource(R.string.loc_visible_exact), selector.optString("text")) {
                             updateSelector("text", it)
                         }
-                        Text("Use text, resource ID or content description in the target app. A condition is not a verification.",
+                        Text(stringResource(R.string.loc_condition_hint),
                             color = SeqColors.Muted, fontSize = 12.sp)
                         for (key in ConditionalSteps.branchKeys) {
                             var open by remember(index, key) { mutableStateOf(false) }
@@ -490,7 +492,7 @@ internal fun SequmioVisualScenarioEditor(
                                 Text(ConditionalSteps.label(rowObjects, index, params.optString(key)) + "  ▾")
                             }
                             if (open) {
-                                TextButton(onClick = { updateParam(key, ConditionalSteps.NEXT); open = false }) { Text("Continue to next step") }
+                                TextButton(onClick = { updateParam(key, ConditionalSteps.NEXT); open = false }) { Text(stringResource(R.string.loc_next_step)) }
                                 rowObjects.forEachIndexed { i, row ->
                                     if (i > index && row.optString("step_id").isNotBlank()) {
                                         TextButton(onClick = { updateParam(key, row.optString("step_id")); open = false }) {
@@ -498,23 +500,23 @@ internal fun SequmioVisualScenarioEditor(
                                         }
                                     }
                                 }
-                                TextButton(onClick = { updateParam(key, ConditionalSteps.FAIL); open = false }) { Text("Fail test") }
+                                TextButton(onClick = { updateParam(key, ConditionalSteps.FAIL); open = false }) { Text(stringResource(R.string.loc_fail_test)) }
                             }
                         }
                     }
-                    if (action == "ASSERT_TEXT") SmartField("Expected text", params.optString("expected")) {
+                    if (action == "ASSERT_TEXT") SmartField(stringResource(R.string.loc_expected_text), params.optString("expected")) {
                         updateParam("expected", it)
                     }
                     if (action == "INPUT_TEXT") {
-                        Text("Use non-sensitive test data, never real credentials.", color = SeqColors.Muted, fontSize = 12.sp)
-                        SmartField("Test value", params.optString("text").takeUnless { it == "REPLACE_WITH_TEST_TEXT" }.orEmpty()) {
+                        Text(stringResource(R.string.loc_safe_test_data), color = SeqColors.Muted, fontSize = 12.sp)
+                        SmartField(stringResource(R.string.loc_test_value), params.optString("text").takeUnless { it == "REPLACE_WITH_TEST_TEXT" }.orEmpty()) {
                             updateParam("text", it)
                         }
                     }
                     if (action == ScenarioCodec.COPY_TO_CLIPBOARD) {
-                        Text("This replaces the tester's current clipboard. Published test values are visible to community testers. Never enter private subscription links, passwords or personal data.",
+                        Text(stringResource(R.string.loc_copy_warning),
                             color = SeqColors.Muted, fontSize = 12.sp)
-                        SmartField("Text to copy", params.optString("text")) {
+                        SmartField(stringResource(R.string.loc_text_copy), params.optString("text")) {
                             updateParam("text", it.take(ScenarioCodec.MAX_CLIPBOARD_TEXT))
                         }
                         Text("${params.optString("text").length}/${ScenarioCodec.MAX_CLIPBOARD_TEXT} · Add a Tap step to paste or import the text.",
@@ -525,12 +527,12 @@ internal fun SequmioVisualScenarioEditor(
                         var seconds by remember(index, action) {
                             mutableStateOf(msToSeconds(params.optLong(field, if (isCondition) 3000 else if (isCheck) 5000 else 1000)))
                         }
-                        SmartField(if (isCheck || isCondition) "Wait up to (seconds)" else "Wait (seconds)", seconds, numeric = true) {
+                        SmartField(if (isCheck || isCondition) stringResource(R.string.loc_wait_up_seconds) else stringResource(R.string.loc_wait_seconds), seconds, numeric = true) {
                             seconds = it; updateParam(field, secondsToMs(it))
                         }
                     }
                     if (action == "SWIPE") {
-                        Text("Direction", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.loc_direction), fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             listOf("Up", "Down", "Left", "Right").forEach { dir ->
                                 FilterChip(selected = StepUi.direction(params) == dir, onClick = {
@@ -545,14 +547,14 @@ internal fun SequmioVisualScenarioEditor(
                         }
                     }
                     TextButton(onClick = { showAdvanced = !showAdvanced }) {
-                        Text(if (showAdvanced) "Hide advanced settings" else "Advanced settings")
+                        Text(if (showAdvanced) stringResource(R.string.loc_hide_advanced) else stringResource(R.string.loc_advanced_settings))
                     }
                     if (showAdvanced) {
                         if (StepUi.requiresElement(action) && !positionOnly) {
                             SmartField("View ID", selector.optString("view_id")) { updateSelector("view_id", it) }
-                            SmartField("Visible text", selector.optString("text")) { updateSelector("text", it) }
-                            SmartField("Content description", selector.optString("content_desc")) { updateSelector("content_desc", it) }
-                            Text("View ID is an internal identifier. Text and description are accessibility labels.",
+                            SmartField(stringResource(R.string.loc_visible_text), selector.optString("text")) { updateSelector("text", it) }
+                            SmartField(stringResource(R.string.loc_content_description), selector.optString("content_desc")) { updateSelector("content_desc", it) }
+                            Text(stringResource(R.string.loc_view_id_hint),
                                 fontSize = 11.sp, color = SeqColors.Muted)
                         }
                         if (action == "CLICK") {
@@ -577,25 +579,25 @@ internal fun SequmioVisualScenarioEditor(
                             }
                         }
                         var delay by remember(index) { mutableStateOf(msToSeconds(step.optLong("delay_before_ms", 0))) }
-                        SmartField("Delay before step (seconds)", delay, numeric = true) { raw ->
+                        SmartField(stringResource(R.string.loc_delay_step), delay, numeric = true) { raw ->
                             delay = raw; change(index) { it.put("delay_before_ms", secondsToMs(raw)) }
                         }
                         if (action == "ASSERT_TEXT") Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = params.optBoolean("ignore_case"), onCheckedChange = { updateParam("ignore_case", it) })
-                            Text("Ignore letter case")
+                            Text(stringResource(R.string.loc_ignore_case))
                         }
                         if (!isCondition) Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = step.optBoolean("optional"), onCheckedChange = { checked ->
                                 change(index) { it.put("optional", checked) }
                             })
-                            Text("Optional step")
+                            Text(stringResource(R.string.loc_optional_step))
                         }
                     }
                     StepUi.warning(step)?.let { Text(it, color = SeqColors.Error, fontSize = 12.sp) }
                     if (validation.isNotBlank()) Text(validation, color = SeqColors.Error, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { move(index, index - 1) }, enabled = index > 0 && !pickPending) { Text("Move up") }
-                        TextButton(onClick = { move(index, index + 1) }, enabled = index < steps.lastIndex && !pickPending) { Text("Move down") }
+                        TextButton(onClick = { move(index, index - 1) }, enabled = index > 0 && !pickPending) { Text(stringResource(R.string.loc_move_up)) }
+                        TextButton(onClick = { move(index, index + 1) }, enabled = index < steps.lastIndex && !pickPending) { Text(stringResource(R.string.loc_move_down)) }
                         TextButton(onClick = {
                             if (ConditionalSteps.referenced(steps, index)) {
                                 validation = "This step is a condition target. Change the branch before deleting it."
@@ -603,14 +605,14 @@ internal fun SequmioVisualScenarioEditor(
                                 steps = ArrayList(steps).apply { removeAt(index) }
                                 editing = -1
                             }
-                        }, enabled = !pickPending) { Text("Delete", color = SeqColors.Error) }
+                        }, enabled = !pickPending) { Text(stringResource(R.string.ui_delete), color = SeqColors.Error) }
                     }
                 }
-            }, confirmButton = { SeqDialogButton(onClick = { editing = -1 }, enabled = !pickPending) { Text("Done") } })
+            }, confirmButton = { SeqDialogButton(onClick = { editing = -1 }, enabled = !pickPending) { Text(stringResource(R.string.ui_done)) } })
     }
     if (leaveConfirm) AlertDialog(onDismissRequest = { leaveConfirm = false },
-        title = { Text("Discard unsaved changes?") },
-        text = { Text("Saved test cases are not affected.") },
-        confirmButton = { SeqDialogButton(destructive = true, onClick = onBack) { Text("Discard") } },
-        dismissButton = { SeqDialogButton(secondary = true, onClick = { leaveConfirm = false }) { Text("Keep editing") } })
+        title = { Text(stringResource(R.string.loc_discard_question)) },
+        text = { Text(stringResource(R.string.loc_saved_unaffected)) },
+        confirmButton = { SeqDialogButton(destructive = true, onClick = onBack) { Text(stringResource(R.string.loc_discard)) } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = { leaveConfirm = false }) { Text(stringResource(R.string.loc_keep_editing)) } })
 }
