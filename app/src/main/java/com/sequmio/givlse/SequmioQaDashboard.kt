@@ -71,6 +71,8 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     var includeOwner by remember(appId, uid) { mutableStateOf(false) }
     var reportLimit by remember(appId, uid) { mutableIntStateOf(20) }
     val ctx = LocalContext.current
+    val unnamedCase = stringResource(R.string.ui_unnamed_case)
+    val testFailed = stringResource(R.string.ui_test_failed)
     val scope = rememberCoroutineScope()
     var showRoster by remember(appId, uid) { mutableStateOf(false) }
     var pendingExport by remember(appId, uid) { mutableStateOf<List<QaRun>>(emptyList()) }
@@ -91,9 +93,9 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         it.write(QaAnalytics.export(records, csv))
                     } ?: error("Could not open file")
                 }
-                Toast.makeText(ctx, "Report saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, ctx.getString(R.string.ui_report_saved), Toast.LENGTH_SHORT).show()
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (_: Exception) { Toast.makeText(ctx, "Export failed", Toast.LENGTH_SHORT).show() }
+            catch (_: Exception) { Toast.makeText(ctx, ctx.getString(R.string.ui_export_failed), Toast.LENGTH_SHORT).show() }
             finally { exporting = false }
         }
     }
@@ -181,9 +183,9 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SeqTopBar(when {
             selected != null -> "QA Report"
-            detail != null -> "Case details"
-            tab == DashboardTab.Devices -> "Tested devices"
-            tab == DashboardTab.Advanced -> "Advanced statistics"
+            detail != null -> stringResource(R.string.ui_case_details)
+            tab == DashboardTab.Devices -> stringResource(R.string.ui_tested_devices)
+            tab == DashboardTab.Advanced -> stringResource(R.string.ui_advanced_stats)
             else -> "QA Dashboard"
         }, ::back)
         if (selected == null && detail == null) {
@@ -194,21 +196,21 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                     Text(data?.appName?.ifBlank { appId } ?: appId, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     if (!data?.appName.isNullOrBlank()) Text(appId, color = SeqColors.Muted, fontSize = 10.sp)
                 }
-                SeqIconAction(Icons.Outlined.Refresh, "Refresh", onClick = { refresh++; resetDetails() }, enabled = !loading && !loadingMore && !loadingDigests)
+                SeqIconAction(Icons.Outlined.Refresh, stringResource(R.string.ui_refresh), onClick = { refresh++; resetDetails() }, enabled = !loading && !loadingMore && !loadingDigests)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val periods = linkedMapOf("Today" to 1, "7 days" to 7, "30 days" to 30, "All time" to 0)
+                val periods = linkedMapOf(stringResource(R.string.ui_today) to 1, stringResource(R.string.ui_seven_days) to 7, stringResource(R.string.ui_thirty_days) to 30, stringResource(R.string.ui_all_time) to 0)
                 QaMenu(periods.entries.first { it.value == days }.key, periods.keys.toList(), Modifier.weight(1f)) { value ->
                     days = periods.getValue(value)
                     resetDetails(); build = "All builds"; suite = "All suites"; caseFilter = null; caseIdentityFilter = null; deviceFilter = null; failureFilter = null
                 }
                 val filterCount = listOf(build != "All builds", suite != "All suites", includeOwner).count { it }
-                SeqGlassButton("Filters" + if (filterCount > 0) " ($filterCount)" else "", SeqColors.Primary,
+                SeqGlassButton(stringResource(R.string.ui_filters) + if (filterCount > 0) " ($filterCount)" else "", SeqColors.Primary,
                     onClick = { filtersOpen = true }, modifier = Modifier.weight(1f), icon = Icons.Outlined.FilterList)
             }
             if (!secondary) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(DashboardTab.Overview, DashboardTab.Cases, DashboardTab.Reports).forEach { t ->
-                    Text(t.name, Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    Text(when(t) { DashboardTab.Overview -> stringResource(R.string.ui_overview); DashboardTab.Cases -> stringResource(R.string.ui_cases); DashboardTab.Reports -> stringResource(R.string.ui_reports); DashboardTab.Devices -> stringResource(R.string.ui_devices); DashboardTab.Advanced -> stringResource(R.string.ui_advanced) }, Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                         .background(if (tab == t) SeqColors.PrimaryDark else SeqColors.Card)
                         .clickable { chooseTab(t) }.padding(vertical = 12.dp),
                         fontSize = 13.sp, color = SeqColors.Text, fontWeight = FontWeight.Medium,
@@ -220,26 +222,26 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.ui_app_version), fontWeight = FontWeight.Medium)
-                    QaMenu(build, listOf("All builds") + builds, Modifier.fillMaxWidth()) { build = it; resetDetails() }
+                    QaMenu(build, listOf("All builds") + builds, Modifier.fillMaxWidth(), displayLabels = mapOf("All builds" to stringResource(R.string.ui_all_builds))) { build = it; resetDetails() }
                     Text(stringResource(R.string.ui_test_suite), fontWeight = FontWeight.Medium)
-                    QaMenu(suite, listOf("All suites") + suites, Modifier.fillMaxWidth()) { suite = it; resetDetails() }
+                    QaMenu(suite, listOf("All suites") + suites, Modifier.fillMaxWidth(), displayLabels = mapOf("All suites" to stringResource(R.string.ui_all_suites))) { suite = it; resetDetails() }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = includeOwner, onCheckedChange = {
                             includeOwner = it; build = "All builds"; suite = "All suites"; resetDetails()
                         })
                         Text(stringResource(R.string.ui_include_own), fontSize = 13.sp)
                     }
-                    Text("Detailed reports use UTC dates. Filters apply to loaded reports.", color = SeqColors.Muted, fontSize = 11.sp)
+                    Text(stringResource(R.string.ui_utc_filter_info), color = SeqColors.Muted, fontSize = 11.sp)
                 }
             }, confirmButton = { SeqDialogButton(onClick = { filtersOpen = false }) { Text(stringResource(R.string.ui_done)) } },
             dismissButton = { SeqDialogButton(secondary = true, onClick = {
                 build = "All builds"; suite = "All suites"; includeOwner = false; resetDetails()
             }) { Text(stringResource(R.string.ui_reset)) } })
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotBlank()) Text("Dashboard unavailable: " + error, color = SeqColors.Error, fontSize = 12.sp)
+        if (error.isNotBlank()) Text(stringResource(R.string.ui_dashboard_error, error), color = SeqColors.Error, fontSize = 12.sp)
         if (data == null) return@Column
         if (data?.limited == true) {
-            Text("Partial data: ${all.size} case reports loaded. Filters, totals and exports cover loaded reports only.", color = QaOther, fontSize = 11.sp)
+            Text(stringResource(R.string.ui_partial_reports, all.size), color = QaOther, fontSize = 11.sp)
             if (selected == null && detail == null) SeqTextButton(onClick = {
                 val snapshot = data ?: return@SeqTextButton
                 val period = days
@@ -254,7 +256,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         if (data === snapshot) error = "Load more failed: " + exception.javaClass.simpleName
                     } finally { loadingMore = false }
                 }
-            }, enabled = !loading && !loadingMore && !loadingDigests) { Text(if (loadingMore) "Loading reports…" else "Load 100 more case reports") }
+            }, enabled = !loading && !loadingMore && !loadingDigests) { Text(if (loadingMore) stringResource(R.string.ui_loading_reports) else stringResource(R.string.ui_load_reports)) }
         }
         if (selected != null) {
             val run = selected
@@ -262,7 +264,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 item {
                     QaPanel {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(run.scenario.ifBlank { "Unnamed case" }, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(run.scenario.ifBlank { unnamedCase }, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             SeqChip(qaStatus(run.status), qaColor(run.status))
                         }
                         Text(run.suite + " · v" + run.versions + " · " + qaDuration(run.elapsedSeconds), color = SeqColors.Muted, fontSize = 12.sp)
@@ -270,20 +272,20 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         Text(formatRunDate(run.endedAt), fontSize = 11.sp, color = SeqColors.Muted)
                         if (run.status == "FAIL") {
                             val failed = run.steps.firstOrNull { it.status == "FAIL" }
-                            Text(failed?.detail?.ifBlank { "Test failed" } ?: "Test failed", color = SeqColors.Error, fontWeight = FontWeight.Medium)
+                            Text(failed?.detail?.ifBlank { testFailed } ?: testFailed, color = SeqColors.Error, fontWeight = FontWeight.Medium)
                             QaSharedEvidence(account, run.id)
                         }
                     }
                 }
-                item { QaHeading("Step results") }
-                if (run.steps.isEmpty()) item { Text("No step details reported.", color = SeqColors.Muted) }
+                item { QaHeading(stringResource(R.string.ui_step_results)) }
+                if (run.steps.isEmpty()) item { Text(stringResource(R.string.ui_no_step_details), color = SeqColors.Muted) }
                 items(run.steps) { step ->
                     QaPanel {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("#${step.step} " + qaAction(step.action), Modifier.weight(1f), fontWeight = FontWeight.Medium)
                             SeqChip(qaStatus(step.status), qaColor(step.status))
                         }
-                        Text("Expected (action type)", color = SeqColors.Muted, fontSize = 11.sp)
+                        Text(stringResource(R.string.ui_expected_action), color = SeqColors.Muted, fontSize = 11.sp)
                         Text(StepOutcome.expected(step.action), fontSize = 12.sp)
                         Text(stringResource(R.string.ui_actual), color = SeqColors.Muted, fontSize = 11.sp)
                         Text(step.detail.ifBlank { qaStatus(step.status) }, fontSize = 13.sp)
@@ -295,15 +297,15 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
         } else if (detail != null) {
             val matching = rows.filter { QaAnalytics.sameRevision(QaAnalytics.caseKey(it), detail) }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { QaPanel { Text(detail.name, fontWeight = FontWeight.Bold); Text(detail.suite + " · v" + detail.version); QaCounts(matching); Text("Avg. duration " + qaAverage(matching), fontSize = 12.sp); if (QaAnalytics.mixed(matching)) Text("Mixed PASS/FAIL on matching configuration", color = QaOther, fontSize = 12.sp) } }
-                item { QaHeading("Problem steps") }
+                item { QaPanel { Text(detail.name, fontWeight = FontWeight.Bold); Text(detail.suite + " · v" + detail.version); QaCounts(matching); Text(stringResource(R.string.ui_avg_duration, qaAverage(matching)), fontSize = 12.sp); if (QaAnalytics.mixed(matching)) Text(stringResource(R.string.ui_mixed_pass_fail), color = QaOther, fontSize = 12.sp) } }
+                item { QaHeading(stringResource(R.string.ui_problem_steps)) }
                 items(QaAnalytics.failures(matching)) { (key, values) ->
                     QaPanel { Text("#${key.step} ${key.action} · ${values.size} failures", color = SeqColors.Error)
                         values.flatMap { it.steps }.filter { it.step == key.step && it.action == key.action && it.status == "FAIL" }.map { it.detail }.filter { it.isNotBlank() }.distinct().take(3).forEach { Text(it, fontSize = 12.sp, color = SeqColors.Muted) }
                         SeqTextButton(onClick = { openReports(key.test, failure = key) }) { Text(stringResource(R.string.ui_view_reports)) }
                     }
                 }
-                item { QaHeading("Device configurations") }
+                item { QaHeading(stringResource(R.string.ui_device_configs)) }
                 items(matching.groupBy(QaAnalytics::device).entries.toList()) { (name, values) -> QaPanel { Text(name); QaCounts(values) } }
                 item { SeqTextButton(onClick = { openReports(detail) }) { Text(stringResource(R.string.ui_all_reports)) } }
             }
@@ -311,18 +313,18 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
             DashboardTab.Overview -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     QaPanel {
-                        QaHeading("Test results")
+                        QaHeading(stringResource(R.string.ui_test_results))
                         QaResultRing(rows)
-                        if (QaAnalytics.fail(rows) > 0) SeqGlassButton("View failed executions", SeqColors.Error,
+                        if (QaAnalytics.fail(rows) > 0) SeqGlassButton(stringResource(R.string.ui_view_failed), SeqColors.Error,
                             onClick = { openReports(status = "FAIL") }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.ErrorOutline)
-                        else if (rows.isEmpty()) Text("No submitted reports in this period.", color = SeqColors.Muted, fontSize = 12.sp)
+                        else if (rows.isEmpty()) Text(stringResource(R.string.ui_no_period_reports), color = SeqColors.Muted, fontSize = 12.sp)
                     }
                 }
                 item {
                     val coverage = QaAnalytics.coverage(rows, data?.publishedCases?.filter { suite == "All suites" || it.suite == suite })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QaMetric("Test sessions", QaAnalytics.sessions(rows).size.toString(), "${rows.size} case executions", Modifier.weight(1f))
-                        QaMetric("Case coverage", coverage?.let { "${it.first} / ${it.second}" } ?: "—", "Current revisions", Modifier.weight(1f))
+                        QaMetric(stringResource(R.string.ui_test_sessions), QaAnalytics.sessions(rows).size.toString(), "${rows.size} case executions", Modifier.weight(1f))
+                        QaMetric(stringResource(R.string.ui_case_coverage), coverage?.let { "${it.first} / ${it.second}" } ?: "—", stringResource(R.string.ui_current_revisions), Modifier.weight(1f))
                     }
                 }
                 item {
@@ -331,10 +333,10 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         Icons.Outlined.Groups) { showRoster = true }
                 }
                 item {
-                    QaNavigation("Tested devices", "${rows.map(QaAnalytics::device).distinct().size} configurations",
+                    QaNavigation(stringResource(R.string.ui_tested_devices), "${rows.map(QaAnalytics::device).distinct().size} configurations",
                         Icons.Outlined.PhoneAndroid) { chooseTab(DashboardTab.Devices) }
                 }
-                item { QaNavigation("Advanced statistics", "Daily activity, builds and summaries", Icons.Outlined.Analytics) { chooseTab(DashboardTab.Advanced) } }
+                item { QaNavigation(stringResource(R.string.ui_advanced_stats), stringResource(R.string.ui_daily_activity_info), Icons.Outlined.Analytics) { chooseTab(DashboardTab.Advanced) } }
             }
             DashboardTab.Cases -> {
                 val published = data?.publishedCases.orEmpty().filter { suite == "All suites" || it.suite == suite }
@@ -360,29 +362,29 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         QaPanel {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(group.title.ifBlank { "Unnamed case" }, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                    Text((if (allRevisions) "All revisions" else key.suite) + if (group.published == null) " · History" else "", color = SeqColors.Muted, fontSize = 11.sp)
+                                    Text(group.title.ifBlank { unnamedCase }, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text((if (allRevisions) stringResource(R.string.ui_all_revisions) else key.suite) + if (group.published == null) " · History" else "", color = SeqColors.Muted, fontSize = 11.sp)
                                 }
                                 QaRevisionMenu(group, key, allRevisions) { revisions[group.identity] = it }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                QaSmallMetric("Pass rate", qaRate(values), SeqColors.Teal, Modifier.weight(1f))
-                                QaSmallMetric("Passed", QaAnalytics.pass(values).toString(), SeqColors.Success, Modifier.weight(1f))
-                                QaSmallMetric("Failed", QaAnalytics.fail(values).toString(), SeqColors.Error, Modifier.weight(1f))
+                                QaSmallMetric(stringResource(R.string.ui_pass_rate), qaRate(values), SeqColors.Teal, Modifier.weight(1f))
+                                QaSmallMetric("PASSED", QaAnalytics.pass(values).toString(), SeqColors.Success, Modifier.weight(1f))
+                                QaSmallMetric("FAILED", QaAnalytics.fail(values).toString(), SeqColors.Error, Modifier.weight(1f))
                             }
-                            if (values.isEmpty()) Text("Not executed in this period", color = SeqColors.Muted, fontSize = 12.sp)
+                            if (values.isEmpty()) Text(stringResource(R.string.ui_not_executed_period), color = SeqColors.Muted, fontSize = 12.sp)
                             else Text("${values.size} executions · ${values.size - QaAnalytics.pass(values) - QaAnalytics.fail(values)} other",
                                 fontSize = 11.sp, color = SeqColors.Muted)
                             if (failed != null) {
                                 HorizontalDivider(color = SeqColors.Border)
-                                Text("Most frequent failed step", color = SeqColors.Muted, fontSize = 11.sp)
+                                Text(stringResource(R.string.ui_frequent_failed), color = SeqColors.Muted, fontSize = 11.sp)
                                 Text("#${failed.first.step} " + (failedStep?.detail?.takeIf { it.isNotBlank() } ?: qaAction(failed.first.action)),
                                     color = SeqColors.Error, fontSize = 13.sp, maxLines = 2)
                             }
-                            if (QaAnalytics.mixed(values)) Text("Mixed verdicts on matching configurations", color = QaOther, fontSize = 11.sp)
+                            if (QaAnalytics.mixed(values)) Text(stringResource(R.string.ui_mixed_verdicts), color = QaOther, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (!allRevisions) SeqGlassButton("Details", SeqColors.Primary, onClick = { selectedCase = key }, modifier = Modifier.weight(1f))
-                                SeqGlassButton("View reports", SeqColors.Teal, onClick = {
+                                if (!allRevisions) SeqGlassButton(stringResource(R.string.ui_details), SeqColors.Primary, onClick = { selectedCase = key }, modifier = Modifier.weight(1f))
+                                SeqGlassButton(stringResource(R.string.ui_view_reports), SeqColors.Teal, onClick = {
                                     if (allRevisions) openReports(identity = group.identity) else openReports(key)
                                 },
                                     enabled = values.isNotEmpty(), modifier = Modifier.weight(1f))
@@ -392,7 +394,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 }
             }
             DashboardTab.Devices -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text("Model + Android API, not individual devices.", color = SeqColors.Muted, fontSize = 12.sp) }
+                item { Text(stringResource(R.string.ui_device_model_info), color = SeqColors.Muted, fontSize = 12.sp) }
                 if (rows.isEmpty()) item { Text(stringResource(R.string.ui_no_device_reports), color = SeqColors.Muted) }
                 items(rows.groupBy(QaAnalytics::device).entries.sortedByDescending { QaAnalytics.fail(it.value) }) { (name, values) ->
                     QaPanel {
@@ -404,30 +406,30 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                         }
                         QaCounts(values)
                         Text("${values.size} executions · ${QaAnalytics.sessions(values).size} sessions", color = SeqColors.Muted, fontSize = 11.sp)
-                        SeqGlassButton("View reports", SeqColors.Teal, onClick = { openReports(device = name) }, modifier = Modifier.fillMaxWidth())
+                        SeqGlassButton(stringResource(R.string.ui_view_reports), SeqColors.Teal, onClick = { openReports(device = name) }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
             DashboardTab.Advanced -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { QaHeading("Daily activity (UTC)") }
+                item { QaHeading(stringResource(R.string.ui_daily_activity_utc)) }
                 if (rows.isEmpty()) item { Text(stringResource(R.string.ui_no_detailed_reports), color = SeqColors.Muted) }
                 items(QaAnalytics.days(rows).entries.toList().takeLast(30).reversed()) { (day, values) ->
                     QaPanel { Row { Text(day, Modifier.weight(1f), fontWeight = FontWeight.Medium); Text(qaRate(values)) }; QaCounts(values) }
                 }
-                item { QaHeading(stringResource(R.string.ui_build_comparison)); Text("All builds in selected period and suite", color = SeqColors.Muted, fontSize = 11.sp) }
+                item { QaHeading(stringResource(R.string.ui_build_comparison)); Text(stringResource(R.string.ui_build_period_info), color = SeqColors.Muted, fontSize = 11.sp) }
                 items(cohort.filter { suite == "All suites" || it.suite == suite }.groupBy(QaAnalytics::build).entries.sortedByDescending { it.value.maxOf { r -> r.endedAt } }.take(10)) { (name, values) ->
                     QaPanel { Row { Text(name, Modifier.weight(1f)); Text(qaRate(values), color = SeqColors.Teal) }; QaCounts(values) }
                 }
                 if (loadingDigests) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (data?.digests.orEmpty().isNotEmpty()) {
-                    item { QaHeading("Daily summaries (UTC)"); Text("Includes developer tests; independent of detailed filters.", color = SeqColors.Muted, fontSize = 11.sp) }
+                    item { QaHeading(stringResource(R.string.ui_daily_summaries)); Text(stringResource(R.string.ui_developer_tests_info), color = SeqColors.Muted, fontSize = 11.sp) }
                     items(data?.digests.orEmpty()) { digest ->
                         QaPanel { Text(digest.day, fontWeight = FontWeight.Medium)
                             Text("${digest.pass} PASS · ${digest.fail} FAIL · ${digest.total} total", fontSize = 12.sp) }
                     }
                 }
                 if (data?.digestCursor != null || data?.digestsAvailable == false && !loadingDigests) item {
-                    SeqGlassButton(if (data?.digestsAvailable == true) "Load older summaries" else "Load daily summaries",
+                    SeqGlassButton(if (data?.digestsAvailable == true) stringResource(R.string.ui_load_older_summaries) else stringResource(R.string.ui_load_daily_summaries),
                         SeqColors.Primary, onClick = { loadDigests() }, enabled = !loadingMore && !loadingDigests, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -439,13 +441,13 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                                 .firstOrNull { it.identity == id }?.title?.plus(" · All revisions") ?: "All case revisions" }, deviceFilter,
                             failureFilter?.let { "Step #${it.step}" }).joinToString(" · "),
                             Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Teal)
-                        SeqIconAction(Icons.Outlined.Close, "Clear report filters", onClick = {
+                        SeqIconAction(Icons.Outlined.Close, stringResource(R.string.ui_clear_report_filters), onClick = {
                             caseFilter = null; caseIdentityFilter = null; deviceFilter = null; failureFilter = null; resetDetails()
                         })
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("All" to "All", "FAIL" to "Failed", "PASS" to "Passed", "Other" to "Other").forEach { (value, label) ->
+                    listOf("All" to stringResource(R.string.ui_all), "FAIL" to "FAILED", "PASS" to "PASSED", "Other" to stringResource(R.string.ui_other)).forEach { (value, label) ->
                         Text(label, Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                             .background(if (statusFilter == value) qaColor(value).copy(alpha = 0.22f) else SeqColors.Card)
                             .clickable { statusFilter = value; resetDetails() }.padding(vertical = 10.dp),
@@ -454,11 +456,11 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                     }
                 }
                 OutlinedTextField(search, { search = it; reportLimit = 20 }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search case, build, device", fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+                    placeholder = { Text(stringResource(R.string.ui_search_report), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${matchingReports.size} executions", Modifier.weight(1f), color = SeqColors.Muted, fontSize = 12.sp)
                     Box {
-                        SeqGlassButton("Export", SeqColors.Teal, onClick = { exportOpen = true },
+                        SeqGlassButton(stringResource(R.string.ui_export), SeqColors.Teal, onClick = { exportOpen = true },
                             enabled = matchingReports.isNotEmpty() && !exporting, compact = true, icon = Icons.Outlined.FileDownload)
                         DropdownMenu(expanded = exportOpen, onDismissRequest = { exportOpen = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.ui_export_csv)) }, onClick = {
@@ -471,26 +473,26 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                     }
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (matchingReports.isEmpty()) item { Text("No matching submitted reports.", color = SeqColors.Muted) }
+                    if (matchingReports.isEmpty()) item { Text(stringResource(R.string.ui_no_matching_reports), color = SeqColors.Muted) }
                     items(matchingReports.take(reportLimit), key = { it.id }) { run ->
                         QaPanel {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(run.scenario.ifBlank { "Unnamed case" }, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                Text(run.scenario.ifBlank { unnamedCase }, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                                 SeqChip(qaStatus(run.status), qaColor(run.status))
                             }
                             Text(QaAnalytics.device(run) + " · v" + run.versions, fontSize = 12.sp, color = SeqColors.Muted)
                             Text("App " + QaAnalytics.build(run) + " · " + qaDuration(run.elapsedSeconds), fontSize = 11.sp, color = SeqColors.Muted)
                             if (run.status == "FAIL") {
                                 val step = run.steps.firstOrNull { it.status == "FAIL" }
-                                Text(step?.let { "#${it.step} " + it.detail.ifBlank { qaAction(it.action) } } ?: "Test failed",
+                                Text(step?.let { "#${it.step} " + it.detail.ifBlank { qaAction(it.action) } } ?: testFailed,
                                     color = SeqColors.Error, fontSize = 13.sp, maxLines = 3)
                             }
                             Text(formatRunDate(run.endedAt), fontSize = 11.sp, color = SeqColors.Muted)
-                            SeqGlassButton("Open report", SeqColors.Teal, onClick = { selectedReportId = run.id }, modifier = Modifier.fillMaxWidth())
+                            SeqGlassButton(stringResource(R.string.ui_open_report), SeqColors.Teal, onClick = { selectedReportId = run.id }, modifier = Modifier.fillMaxWidth())
                         }
                     }
                     if (matchingReports.size > reportLimit) item {
-                        SeqGlassButton("Show more (${matchingReports.size - reportLimit})", SeqColors.Primary, onClick = { reportLimit += 20 }, modifier = Modifier.fillMaxWidth())
+                        SeqGlassButton(stringResource(R.string.ui_show_more, matchingReports.size - reportLimit), SeqColors.Primary, onClick = { reportLimit += 20 }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -520,7 +522,7 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
         SeqTopBar("Joined QA", onBack)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(appId, Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Muted)
-            SeqGlassButton("Refresh", SeqColors.Teal, onClick = { refresh++ },
+            SeqGlassButton(stringResource(R.string.ui_refresh), SeqColors.Teal, onClick = { refresh++ },
                 compact = true, enabled = !refreshing && !loadingMore)
         }
         if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -544,7 +546,7 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text("Joined " + formatRunDate(entry.joinedAt), fontSize = 11.sp, color = SeqColors.Muted)
+                                Text(stringResource(R.string.ui_joined_date, formatRunDate(entry.joinedAt)), fontSize = 11.sp, color = SeqColors.Muted)
                             }
                             SeqChip("QA", SeqColors.Teal)
                         }
@@ -564,7 +566,7 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
                                             }
                                         }
                                         val joined = app.packageName in result.memberships.joined
-                                        SeqGlassButton(if (joined || !result.memberships.verified) "Open test" else "+ Join",
+                                        SeqGlassButton(if (joined || !result.memberships.verified) stringResource(R.string.ui_open_test) else stringResource(R.string.ui_join_plus),
                                             SeqColors.Teal, onClick = { onOpenApp(app) }, modifier = Modifier.fillMaxWidth())
                                     }
                                 }
@@ -574,7 +576,7 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
                 }
             }
             if (result.nextCursor != null) item {
-                SeqGlassButton(if (loadingMore) "Loading…" else "Load more QA", SeqColors.Primary,
+                SeqGlassButton(if (loadingMore) stringResource(R.string.ui_loading) else stringResource(R.string.ui_load_more_qa), SeqColors.Primary,
                     onClick = {
                         scope.launch {
                             loadingMore = true; error = ""
@@ -602,14 +604,14 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
         Text(sub, color = SeqColors.Muted, fontSize = 10.sp)
     } }
 }
-@Composable private fun QaMenu(label: String, values: List<String>, modifier: Modifier, onSelect: (String) -> Unit) {
+@Composable private fun QaMenu(label: String, values: List<String>, modifier: Modifier, displayLabels: Map<String, String> = emptyMap(), onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 6.dp)) {
-            Text(label + " ▾", fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text((displayLabels[label] ?: label) + " ▾", fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            values.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { open = false; onSelect(value) }) }
+            values.forEach { value -> DropdownMenuItem(text = { Text(displayLabels[value] ?: value) }, onClick = { open = false; onSelect(value) }) }
         }
     }
 }
@@ -635,10 +637,11 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
 }
 @Composable private fun QaRevisionMenu(group: QaCaseGroup, selected: QaCaseKey, allRevisions: Boolean, onSelect: (String) -> Unit) {
     var open by remember(group.identity) { mutableStateOf(false) }
+    val latest = stringResource(R.string.ui_latest)
     fun label(key: QaCaseKey) = "v" + key.version.ifBlank { "?" } +
-        if (group.published?.version == key.version) " · Latest" else ""
+        if (group.published?.version == key.version) " · " + latest else ""
     Box {
-        SeqGlassButton((if (allRevisions) "All revisions" else label(selected)) + " ▾", SeqColors.Primary, onClick = { open = true }, compact = true)
+        SeqGlassButton((if (allRevisions) stringResource(R.string.ui_all_revisions) else label(selected)) + " ▾", SeqColors.Primary, onClick = { open = true }, compact = true)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             group.revisions.forEach { key ->
                 DropdownMenuItem(text = { Text(label(key)) }, onClick = { open = false; onSelect(key.version) })
@@ -667,8 +670,8 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf(Triple("Passed", pass, SeqColors.Success), Triple("Failed", fail, SeqColors.Error),
-                Triple("Other", rows.size - total, QaOther)).forEach { (label, value, color) ->
+            listOf(Triple("PASSED", pass, SeqColors.Success), Triple("FAILED", fail, SeqColors.Error),
+                Triple(stringResource(R.string.ui_other), rows.size - total, QaOther)).forEach { (label, value, color) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
                     Spacer(Modifier.width(6.dp))
