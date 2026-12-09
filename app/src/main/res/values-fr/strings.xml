@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Exécute les tests d’apps lancés par l’utilisateur à l’aide des services d’accessibilité Android. Pendant les tests, le service peut examiner les éléments visibles de l’interface et effectuer les actions configurées. Consultez les informations complètes dans Sequmio.</string>
+</resources>
