@@ -228,4 +228,5 @@
     <string name="loc_blocked_users">Usuarios bloqueados</string>
     <string name="loc_no_blocked_users">No hay usuarios bloqueados.</string>
     <string name="loc_unblock">Desbloquear</string>
+    <string name="loc_shared_evidence">Captura de error compartida</string>
 </resources>

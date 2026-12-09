@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Kjører app-tester startet av brukeren ved hjelp av Android-tilgjengelighet. Under testing kan tjenesten undersøke synlige grensesnittelementer og utføre konfigurerte handlinger. Les fullstendig informasjon i Sequmio.</string>
+</resources>

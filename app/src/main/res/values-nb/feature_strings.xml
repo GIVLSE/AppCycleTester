@@ -228,4 +228,5 @@
     <string name="loc_blocked_users">Blokkerte brukere</string>
     <string name="loc_no_blocked_users">Ingen blokkerte brukere.</string>
     <string name="loc_unblock">Opphev blokkering</string>
+    <string name="loc_shared_evidence">Delt skjermbilde ved feil</string>
 </resources>

@@ -228,4 +228,5 @@
     <string name="loc_blocked_users">Заблокированные пользователи</string>
     <string name="loc_no_blocked_users">Нет заблокированных пользователей.</string>
     <string name="loc_unblock">Разблокировать</string>
+    <string name="loc_shared_evidence">Скриншот ошибки от тестировщика</string>
 </resources>

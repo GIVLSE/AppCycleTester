@@ -228,4 +228,5 @@
     <string name="loc_blocked_users">Blocked users</string>
     <string name="loc_no_blocked_users">No blocked users.</string>
     <string name="loc_unblock">Unblock</string>
+    <string name="loc_shared_evidence">Shared failure evidence</string>
 </resources>

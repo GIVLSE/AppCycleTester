@@ -1,15 +1,11 @@
-# Localization — phase 4 (work in progress)
+# Localization — 1.9.0 development
 
-Base release: 1.8.0. Development target: 1.9.0. English (en), Russian (ru), Norwegian Bokmål (nb), and general Spanish (es) share 326 string keys and 3 plural keys.
+Base release: 1.8.0; release version not bumped until acceptance. English (en), Russian (ru), Norwegian Bokmål (nb), and neutral Spanish (es). 731 translatable string resources (730 UI keys plus accessibility description), 3 plural resource groups. App and service brand names are non-translatable.
 
-Settings → Language (dedicated page): system default or one of the four supported languages. Android 13+ uses the platform LocaleManager. Android 8–12 stores the UI preference locally and recreates MainActivity with a localized configuration context. No global Locale.setDefault or Firebase writes. Legacy service and worker localization is not implemented yet. The in-app picker is unavailable during active/starting tests, recording, pending verdicts, or account operations. System language changes outside the app still require regression testing.
+Settings → Language is a dedicated page. Android 13+ uses LocaleManager; Android 8–12 applies a localized context to MainActivity and localized service/worker strings. The selector blocks changes while tests or recording are active or pending; external system changes require testing.
 
-Phase 1: navigation and common static UI labels. Phase 2: settings descriptions, profile controls, account deletion confirmation, QA Reports consent, in-app language selector.
+Localized: navigation, Settings/Profile, Runner, Plan, History, QA Dashboard, catalog/developer workflow, Scenario Editor, setup/onboarding, Accessibility/QA Reports/Screenshot Evidence consent, evidence, QA Progress, discussions, support, picker, and runner/reminder/support notifications.
 
-Keep Runner, QA Dashboard, QA Reports, PASS/FAIL, PASSED/FAILED/BLOCKED/SKIPPED, suite identifiers, JSON keys, Firestore values and user-authored test names stable. Do not localize stored IDs or action enums.
+Preserve Runner, QA Dashboard, QA Reports, PASS/FAIL, PASSED/FAILED/BLOCKED/SKIPPED, suite identifiers, action identifiers and JSON keys, Firestore values, test names, package names, device/build metadata, technical diagnostics and raw Event Log. ScenarioUiCopy maps editor-owned display labels; never persist translations into test JSON. Filter sentinels remain canonical. Some legacy notices/validation errors and generated summaries still display English; this is not a guarantee of complete string extraction or linguistic QA.
 
-Phase 3: dedicated Language page, localized Runner/Test Plan/History UI labels, formatted counters and plural resources. Raw stored report reasons, event logs, and execution/timing labels remain English pending separate display mapping.
-
-Remaining: full onboarding, accessibility disclosure, screenshot evidence dialog, editor, recording overlays, dynamic messages, report display, notifications, and resource plurals. Review the legacy accessibility service description separately. Verify translation accuracy (especially consent), build/lint, activity recreation, old/new Android versions and running-test safety before release. No build or device verification performed yet.
-
-Phase 4: QA Dashboard, Community catalog, and developer listing static labels and selected formatted fields. Dashboard filter sentinels remain stable; only displayed labels are translated. Further translation needed for joining/recording instructions, dynamic validation errors, consent and user-authored report content. Build/device validation pending.
+`python3 scripts/check_localization.py` checks locale key parity, placeholders, plural signatures and Kotlin resource references. Included in Android CI. Before release: build and lint, smoke on Android 13 and newer/older supported versions, verify language persistence/recreation, all three new locales, long text/consents, active-run safety, and Firestore/Runner regressions. No signed artifact or device acceptance yet.
