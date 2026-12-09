@@ -1,6 +1,7 @@
 package com.sequmio.givlse
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -73,7 +74,7 @@ private const val RUNNER_DISCONNECTED_MESSAGE =
     "Android access is enabled, but Runner is not connected. Retry connection below."
 
 private enum class Page { RUNNER, APP_LIST, PLAN_APP_LIST, MY_APP, HISTORY, PLAN, SETUP,
-    SETTINGS, ABOUT, SUPPORT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
+    SETTINGS, LANGUAGE, ABOUT, SUPPORT, SUITE_MANAGER, SCENARIO_EDITOR, QA_DASHBOARD, QA_PROGRESS, ONBOARDING }
 
 @Composable
 internal fun SequmioApp(
@@ -106,8 +107,11 @@ internal fun SequmioApp(
     val runner by RunnerRuntime.state.collectAsState()
     var plan by remember { mutableStateOf(store.loadPlan()) }
     var consent by remember { mutableStateOf(store.accessConsentGiven()) }
-    var page by remember { mutableStateOf(Page.RUNNER) }
-    var settingsReturnPage by remember { mutableStateOf(Page.RUNNER) }
+    // Retain only the language screen across locale-triggered activity recreation.
+    var languageScreenOpen by rememberSaveable { mutableStateOf(false) }
+    var page by remember { mutableStateOf(if (languageScreenOpen) Page.LANGUAGE else Page.RUNNER) }
+    SideEffect { languageScreenOpen = page == Page.LANGUAGE }
+    var settingsReturnPage by rememberSaveable { mutableStateOf(Page.RUNNER) }
     var setupReturnPage by remember { mutableStateOf(Page.RUNNER) }
     val account = remember { SequmioAccount(context) }
     val ownerUid = account.profile?.uid
@@ -173,7 +177,7 @@ internal fun SequmioApp(
         if (!onPlanPage && lastJoinedRefresh == joinedRefresh && lastJoinedVerifiedAt >= 0L &&
             now - lastJoinedVerifiedAt < 120_000L) return@LaunchedEffect
         syncingJoined = true
-        joinedSyncMessage = "Checking published test cases…"
+        joinedSyncMessage = context.getString(R.string.ui_sync_checking)
         try {
             val snapshot = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                 CommunityRepository(account).joinedPublishedApps(uid, force = true)
@@ -182,13 +186,13 @@ internal fun SequmioApp(
                 joinedPublished = snapshot
                 lastJoinedRefresh = joinedRefresh
                 lastJoinedVerifiedAt = android.os.SystemClock.elapsedRealtime()
-                joinedSyncMessage = "Published test cases up to date"
+                joinedSyncMessage = context.getString(R.string.ui_sync_updated)
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
             // No authoritative response: retain the last verified snapshot and local plan.
-            joinedSyncMessage = "Could not check updates. Showing saved test cases."
+            joinedSyncMessage = context.getString(R.string.ui_sync_saved)
             android.util.Log.w("SequmioSync", "Joined apps sync unavailable", error)
         } finally { syncingJoined = false }
     }
@@ -451,7 +455,7 @@ internal fun SequmioApp(
     }
     fun openSettings() {
         settingsReturnPage = when (page) {
-            Page.SETUP, Page.PLAN, Page.SETTINGS -> Page.RUNNER
+            Page.SETUP, Page.PLAN, Page.SETTINGS, Page.LANGUAGE -> Page.RUNNER
             else -> page
         }
         page = Page.SETTINGS
@@ -465,7 +469,7 @@ internal fun SequmioApp(
         if (pendingReview != null) { page = Page.RUNNER; return }
         if (plan.targets.isEmpty()) { page = Page.PLAN; return }
         if (plan.targets.any { it.origin == "community" } && !uploadPrefs.enabled) {
-            if (ownerUid == null) { message = "Sign in to run community tests."; openSettings() }
+            if (ownerUid == null) { message = context.getString(R.string.ui_signin_community); openSettings() }
             else { consentFromOnboarding = false; reportConsentFor = ownerUid }
             return
         }
@@ -481,7 +485,7 @@ internal fun SequmioApp(
         }
         if (plan.targets.any { it.origin == "community" }) {
             startRequested = true
-            message = "Checking latest published test cases…"
+            message = context.getString(R.string.ui_check_latest)
             return
         }
         message = CycleAccessibilityService.instance?.let { it.start(plan).orEmpty() }
@@ -505,10 +509,10 @@ internal fun SequmioApp(
             queuedJoined = emptyList()
             lastJoinedRefresh = joinedRefresh
             lastJoinedVerifiedAt = android.os.SystemClock.elapsedRealtime()
-            joinedSyncMessage = "Published test cases up to date"
+            joinedSyncMessage = context.getString(R.string.ui_sync_updated)
             if (next != before) setPlan(next)
             if (before.targets.map { it.packageName } != next.targets.map { it.packageName }) {
-                message = "Community apps changed. Review your Test Plan before starting."
+                message = context.getString(R.string.ui_community_changed)
                 return@LaunchedEffect
             }
             val invalid = next.targets.firstNotNullOfOrNull { target ->
@@ -516,15 +520,15 @@ internal fun SequmioApp(
             }
             if (invalid != null) { message = invalid; return@LaunchedEffect }
             if (!uploadPrefs.enabledFor(uid) || !consent || !isSequmioAccessibilityEnabled(context)) {
-                message = "Review your testing permissions and try again."
+                message = context.getString(R.string.ui_review_permissions)
                 return@LaunchedEffect
             }
             message = CycleAccessibilityService.instance?.let { it.start(next).orEmpty() }
                 ?: RUNNER_DISCONNECTED_MESSAGE
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (_: Exception) {
-            message = "Could not check latest test cases. Connect to the internet and try again."
-            joinedSyncMessage = "Could not check updates. Showing saved test cases."
+            message = context.getString(R.string.ui_check_latest_error)
+            joinedSyncMessage = context.getString(R.string.ui_sync_saved)
         } finally { startRequested = false }
     }
     fun requestStart() = start()
@@ -565,14 +569,14 @@ internal fun SequmioApp(
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Automatic return was not observed", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Tests can still run without automatic return.", color = SeqColors.Muted, fontSize = 12.sp)
+                        Text(stringResource(R.string.ui_return_not_observed), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(stringResource(R.string.ui_return_still_runs), color = SeqColors.Muted, fontSize = 12.sp)
                         SeqTextButton(onClick = { openPermissions(Page.RUNNER) }) {
-                            Text("Review background launch settings")
+                            Text(stringResource(R.string.ui_review_launch))
                         }
                     }
                     IconButton(onClick = { store.setResultReturnHintDismissed(true) }) {
-                        Icon(Icons.Outlined.Close, "Hide automatic return recommendation", tint = SeqColors.Muted)
+                        Icon(Icons.Outlined.Close, stringResource(R.string.ui_hide_return_hint), tint = SeqColors.Muted)
                     }
                 }
             }
@@ -778,7 +782,7 @@ internal fun SequmioApp(
                                 } + target
                                 setPlan(plan.copy(targets = next))
                                 page = Page.RUNNER
-                                message = "Your scenario is in Runner. Press Start to execute it."
+                                message = context.getString(R.string.ui_scenario_in_runner)
                             }
                         }
                     },
@@ -890,6 +894,7 @@ internal fun SequmioApp(
                 Page.SETTINGS -> SequmioSettings(
                     account = account,
                     canChangeLanguage = !active && !startRequested && !recorder.recording && completion == null && pendingReview == null && reportConsentFor == null && durationTarget == null,
+                    onLanguage = { page = Page.LANGUAGE },
                     reportConsentRevision = reportConsentRevision,
                     qaNameSharing = qaNameDecision == true,
                     onQaNameSharing = { saveNameDecision(it) },
@@ -902,6 +907,10 @@ internal fun SequmioApp(
                         onboardingStep = 0; onboardingChoice = "runner"
                         onboardingReturn = Page.SETTINGS; page = Page.ONBOARDING
                     }
+                )
+                Page.LANGUAGE -> SequmioLanguageSettings(
+                    canChangeLanguage = !active && !startRequested && !recorder.recording && completion == null && pendingReview == null && reportConsentFor == null && durationTarget == null && !account.busy,
+                    onBack = { page = Page.SETTINGS }
                 )
                 Page.SUPPORT -> SequmioSupport(account,
                     onBack = { page = Page.SETTINGS },
@@ -1057,10 +1066,10 @@ private fun SequmioHome(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.ui_update_available), fontWeight = FontWeight.Bold)
                     }
-                    Text("Installed: " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")",
+                    Text(stringResource(R.string.ui_installed_build, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                         color = SeqColors.Muted, fontSize = 12.sp)
-                    Text("New Google Play build: " + updateCode, fontSize = 12.sp)
-                    Text("Update for the latest features and fixes.", color = SeqColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_new_play_build, updateCode), fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_update_hint), color = SeqColors.Muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { onUpdateLater(updateCode) }) { Text(stringResource(R.string.ui_later)) }
                         SeqTextButton(onClick = { onUpdateNow(updateCode) }) { Text(stringResource(R.string.ui_update_now)) }
@@ -1074,18 +1083,18 @@ private fun SequmioHome(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 SeqMetric(Icons.Outlined.Layers, plan.targets.size.toString(),
-                    "Apps", Modifier.weight(1f))
+                    stringResource(R.string.ui_runner_apps), Modifier.weight(1f))
                 SeqMetric(Icons.Outlined.Schedule,
                     seconds?.let { targetTimeLabel(it.coerceAtMost(720000L).toInt()) }
                         ?: "∞",
                     if (plan.targets.any { it.executionMode != ExecutionMode.FIXED_DURATION })
-                        "Est. Duration" else "Duration", Modifier.weight(1f))
+                        stringResource(R.string.ui_estimated_duration) else stringResource(R.string.ui_duration), Modifier.weight(1f))
                 SeqMetric(Icons.Outlined.Repeat,
                     when (plan.repeatMode) {
                         RepeatMode.ONCE -> "1×"
                         RepeatMode.COUNT -> plan.repeatCount.toString() + "×"
                         RepeatMode.ENDLESS -> "∞"
-                    }, "Cycles", Modifier.weight(1f))
+                    }, stringResource(R.string.ui_cycles), Modifier.weight(1f))
             }
         }
         item {
@@ -1104,8 +1113,8 @@ private fun SequmioHome(
                         }
                     )
                     if (active) {
-                        Text((runner.activeApp ?: "Current app") + "  •  " +
-                            duration(runner.remainingSeconds) + " remaining",
+                        Text((runner.activeApp ?: stringResource(R.string.ui_current_app)) + "  •  " +
+                            stringResource(R.string.ui_remaining_time, duration(runner.remainingSeconds)),
                             color = SeqColors.Teal, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             SeqPrimaryButton(
@@ -1132,7 +1141,7 @@ private fun SequmioHome(
                         }
                     } else {
                         SeqPrimaryButton(
-                            title = if (starting) "Checking test cases…" else if (plan.targets.isEmpty()) "Create Test Plan" else "Start Plan",
+                            title = if (starting) stringResource(R.string.ui_checking_cases) else if (plan.targets.isEmpty()) stringResource(R.string.ui_create_plan) else stringResource(R.string.ui_start_plan),
                             onClick = onStart, enabled = !starting,
                             modifier = Modifier.fillMaxWidth(),
                             icon = if (plan.targets.isEmpty())
@@ -1140,7 +1149,7 @@ private fun SequmioHome(
                         )
                     }
                     if (plan.targets.isEmpty()) {
-                        Text("Add applications to define your test plan.",
+                        Text(stringResource(R.string.ui_add_apps_hint),
                             color = SeqColors.Muted, fontSize = 12.sp)
                     } else {
                         if (!appsCollapsed) {
@@ -1165,9 +1174,9 @@ private fun SequmioHome(
                                             Text(
                                                 executionLabel(target) +
                                                     when (target.origin) {
-                                                        "community" -> " · Community"
-                                                        "owner" -> " · My App"
-                                                        else -> " · Local plan"
+                                                        "community" -> " · " + stringResource(R.string.ui_community)
+                                                        "owner" -> " · " + stringResource(R.string.ui_my_app)
+                                                        else -> " · " + stringResource(R.string.ui_local_plan)
                                                     },
                                                 fontSize = 11.sp, color = SeqColors.Muted
                                             )
@@ -1183,7 +1192,7 @@ private fun SequmioHome(
                                         if (!active) {
                                             Icon(
                                                 Icons.Outlined.ChevronRight,
-                                                contentDescription = "Edit " + target.label,
+                                                contentDescription = stringResource(R.string.ui_edit_target, target.label),
                                                 tint = SeqColors.Muted,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -1201,8 +1210,8 @@ private fun SequmioHome(
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center) {
                             SeqTextButton(onClick = { appsCollapsed = !appsCollapsed }) {
-                                Text(if (appsCollapsed) "Show apps (" + plan.targets.size + ")"
-                                    else "Hide apps", fontSize = 12.sp, color = SeqColors.Muted)
+                                Text(if (appsCollapsed) stringResource(R.string.ui_show_apps, plan.targets.size)
+                                    else stringResource(R.string.ui_hide_apps), fontSize = 12.sp, color = SeqColors.Muted)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(
                                     if (appsCollapsed) Icons.Outlined.KeyboardArrowDown
@@ -1220,26 +1229,26 @@ private fun SequmioHome(
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SeqSectionTitle(
-                        "Runner Status", Icons.Outlined.Timeline,
+                        stringResource(R.string.ui_runner_status), Icons.Outlined.Timeline,
                         trailing = {
                             SeqChip(
-                                if (connected) "Connected" else if (systemEnabled) "Disconnected" else "Setup required",
+                                if (connected) stringResource(R.string.ui_connected) else if (systemEnabled) stringResource(R.string.ui_disconnected) else stringResource(R.string.ui_setup_required),
                                 if (connected) SeqColors.Success else if (systemEnabled) SeqColors.Primary else SeqColors.Error
                             )
                         }
                     )
                     if (!connected) {
                         Text(if (systemEnabled)
-                            "Android access is enabled. Waiting for the Runner service to connect."
-                            else "Accessibility access is needed to run test plans.",
+                            stringResource(R.string.ui_waiting_runner)
+                            else stringResource(R.string.ui_access_needed),
                             color = SeqColors.Muted, fontSize = 12.sp)
                         if (systemEnabled)
                             SeqTextButton(onClick = onRetryConnection) { Text(stringResource(R.string.ui_retry_connection)) }
                         SeqTextButton(onClick = onSetup) { Text(stringResource(R.string.ui_manage_permissions)) }
                     } else {
                         Text(
-                            if (active) "Running • " + duration(runner.elapsedSeconds)
-                            else "Ready for testing",
+                            if (active) stringResource(R.string.ui_running_time, duration(runner.elapsedSeconds))
+                            else stringResource(R.string.ui_ready_testing),
                             color = SeqColors.Muted, fontSize = 14.sp
                         )
                     }
@@ -1277,16 +1286,16 @@ private fun ManualVerdictDialog(request: ManualReviewRequest, store: RunReportSt
     }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Manual test result") },
+        title = { Text(stringResource(R.string.ui_manual_result)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(request.label, fontWeight = FontWeight.Bold)
-                Text("Testing is complete. Did the app work as expected? Your verdict applies to all completed tester-reviewed cases for this app.")
-                Text("Your verdict and failure comment are included in the QA report when sharing is enabled. Do not include personal data or passwords.",
+                Text(stringResource(R.string.ui_manual_verdict))
+                Text(stringResource(R.string.ui_manual_feedback),
                     color = SeqColors.Muted, fontSize = 12.sp)
                 if (failed) {
                     OutlinedTextField(value = comment, onValueChange = { comment = it.take(ManualReview.MAX_COMMENT) },
-                        label = { Text("What went wrong?") }, modifier = Modifier.fillMaxWidth(), enabled = !saving,
+                        label = { Text(stringResource(R.string.ui_what_wrong)) }, modifier = Modifier.fillMaxWidth(), enabled = !saving,
                         supportingText = { Text("${comment.length}/${ManualReview.MAX_COMMENT}") })
                 }
                 if (error.isNotBlank()) Text(error, color = SeqColors.Error)
@@ -1295,11 +1304,11 @@ private fun ManualVerdictDialog(request: ManualReviewRequest, store: RunReportSt
         },
         confirmButton = {
             TextButton(enabled = !saving && (!failed || comment.isNotBlank()),
-                onClick = { submit(!failed) }) { Text(if (failed) "Submit Failed" else "Passed") }
+                onClick = { submit(!failed) }) { Text(if (failed) stringResource(R.string.ui_submit_failed) else "PASSED") }
         },
         dismissButton = {
             TextButton(enabled = !saving, onClick = { failed = !failed }) {
-                Text(if (failed) "Back" else "Failed", color = SeqColors.Error)
+                Text(if (failed) stringResource(R.string.ui_back) else "FAILED", color = SeqColors.Error)
             }
         }
     )
@@ -1316,7 +1325,7 @@ private fun RunCompletionDialog(result: RunCompletion, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Dismiss run results",
+            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.ui_dismiss_result),
                 onClick = onDismiss),
             shape = RoundedCornerShape(22.dp),
             color = SeqColors.CardRaised,
@@ -1328,11 +1337,11 @@ private fun RunCompletionDialog(result: RunCompletion, onDismiss: () -> Unit) {
                         else Icons.Outlined.ErrorOutline, null,
                         tint = tint(result.status), modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Run " + result.status.lowercase(Locale.ROOT), Modifier.weight(1f), fontSize = 20.sp,
+                    Text(stringResource(R.string.ui_run_status, result.status), Modifier.weight(1f), fontSize = 20.sp,
                         fontWeight = FontWeight.Bold)
                     SeqChip(result.status, tint(result.status))
                 }
-                Text(duration(result.elapsedSeconds) + " · " + result.completedCycles + " completed cycles",
+                Text(duration(result.elapsedSeconds) + " · " + pluralStringResource(R.plurals.ui_completed_cycles, result.completedCycles, result.completedCycles),
                     color = SeqColors.Muted, fontSize = 12.sp)
                 Text(result.reason, color = SeqColors.Text, fontSize = 13.sp)
                 HorizontalDivider(color = SeqColors.Border)
@@ -1353,7 +1362,7 @@ private fun RunCompletionDialog(result: RunCompletion, onDismiss: () -> Unit) {
                     }
                 }
                 HorizontalDivider(color = SeqColors.Border)
-                Text("Tap to dismiss · Details in History", color = SeqColors.Muted,
+                Text(stringResource(R.string.ui_history_details), color = SeqColors.Muted,
                     fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
         }
@@ -1387,19 +1396,20 @@ private fun SequmioPlan(
     onLimit: (Int) -> Unit, onSave: () -> Unit,
     syncMessage: String = "", syncing: Boolean = false, onRefreshCases: (() -> Unit)? = null
 ) {
+    val publishedCasesLabel = stringResource(R.string.ui_published_cases)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { SeqTopBar(stringResource(R.string.ui_test_plan), onBack) }
         if (onRefreshCases != null) item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(syncMessage.ifBlank { "Published test cases" }, Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Muted)
+                Text(syncMessage.ifBlank { publishedCasesLabel }, Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Muted)
                 SeqTextButton(onClick = onRefreshCases, enabled = enabled && !syncing) { Text(stringResource(R.string.ui_refresh_cases)) }
             }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Selected Apps (" + plan.targets.size + ")",
+                Text(stringResource(R.string.ui_selected_apps, plan.targets.size),
                     fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 SeqTextButton(onClick = onAdd, enabled = enabled) {
@@ -1412,7 +1422,7 @@ private fun SequmioPlan(
         }
         if (plan.targets.isEmpty()) item {
             SeqCard(Modifier.fillMaxWidth()) {
-                Text("No apps selected. Tap Add App to get started.",
+                Text(stringResource(R.string.ui_no_selected_apps),
                     Modifier.padding(18.dp), color = SeqColors.Muted)
             }
         }
@@ -1430,22 +1440,22 @@ private fun SequmioPlan(
                             fontWeight = FontWeight.SemiBold)
                         Text(executionLabel(target) +
                             (when (target.origin) {
-                                "community" -> " • Community"
-                                "owner" -> " • My App"
-                                else -> " • edit"
+                                "community" -> " • " + stringResource(R.string.ui_community)
+                                "owner" -> " • " + stringResource(R.string.ui_my_app)
+                                else -> " • " + stringResource(R.string.ui_edit)
                             }),
                             color = SeqColors.Muted, fontSize = 12.sp)
                         if (target.origin == "community" && target.publishedScenarioVersion > 0)
-                            Text("Published suite v" + target.publishedScenarioVersion, color = SeqColors.Muted, fontSize = 11.sp)
+                            Text(stringResource(R.string.ui_published_suite, target.publishedScenarioVersion), color = SeqColors.Muted, fontSize = 11.sp)
                         val timing = remember(target) { scenarioTimingLabel(target) }
                         if (timing != null) Text(timing, color = SeqColors.Muted, fontSize = 11.sp)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                            SeqIconAction(Icons.Outlined.KeyboardArrowUp, "Move app up",
+                            SeqIconAction(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.ui_move_up),
                                 onClick = { onUp(index, -1) },
                                 enabled = enabled && index > 0)
-                            SeqIconAction(Icons.Outlined.KeyboardArrowDown, "Move app down",
+                            SeqIconAction(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.ui_move_down),
                                 onClick = { onUp(index, 1) },
                                 enabled = enabled && index < plan.targets.lastIndex)
                         }
@@ -1462,8 +1472,8 @@ private fun SequmioPlan(
         item {
             Text(stringResource(R.string.ui_repeat_mode), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(RepeatMode.ONCE to "Once", RepeatMode.COUNT to "N cycles",
-                    RepeatMode.ENDLESS to "Endless").forEach { (mode, label) ->
+                listOf(RepeatMode.ONCE to stringResource(R.string.ui_once), RepeatMode.COUNT to stringResource(R.string.ui_n_cycles),
+                    RepeatMode.ENDLESS to stringResource(R.string.ui_endless)).forEach { (mode, label) ->
                     FilterChip(
                         selected = plan.repeatMode == mode,
                         onClick = { onRepeat(mode) }, enabled = enabled,
@@ -1479,7 +1489,7 @@ private fun SequmioPlan(
                 }
             }
             if (plan.repeatMode == RepeatMode.COUNT) {
-                SeqCounter("Cycles", plan.repeatCount, 1, 999, 1, enabled, onCount)
+                SeqCounter(stringResource(R.string.ui_cycles), plan.repeatCount, 1, 999, 1, enabled, onCount)
             }
         }
         item {
@@ -1502,13 +1512,13 @@ private fun SequmioPlan(
                     ))
             }
             if (plan.maxDurationMinutes > 0)
-                SeqCounter("Minutes", plan.maxDurationMinutes, 5, 10080, 5, enabled, onLimit)
+                SeqCounter(stringResource(R.string.ui_minutes), plan.maxDurationMinutes, 5, 10080, 5, enabled, onLimit)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Info, contentDescription = null,
                     tint = SeqColors.Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(if (plan.maxDurationMinutes == 0) "No overall limit."
-                    else "The test stops at the configured time limit.",
+                Text(if (plan.maxDurationMinutes == 0) stringResource(R.string.ui_no_limit)
+                    else stringResource(R.string.ui_time_limit_hint),
                     color = SeqColors.Muted, fontSize = 12.sp)
             }
         }
@@ -1523,11 +1533,11 @@ private fun SeqCounter(label: String, value: Int, low: Int, high: Int,
     SeqCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), color = SeqColors.Muted)
-            SeqIconAction(Icons.Outlined.Remove, "Decrease " + label,
+            SeqIconAction(Icons.Outlined.Remove, stringResource(R.string.ui_decrease, label),
                 onClick = { onChange((value - step).coerceAtLeast(low)) },
                 enabled = enabled && value > low)
             Text(value.toString(), fontWeight = FontWeight.Bold)
-            SeqIconAction(Icons.Outlined.Add, "Increase " + label,
+            SeqIconAction(Icons.Outlined.Add, stringResource(R.string.ui_increase, label),
                 onClick = { onChange((value + step).coerceAtMost(high)) },
                 enabled = enabled && value < high)
         }
@@ -1560,7 +1570,7 @@ internal fun SeqAppLetter(packageName: String, label: String,
 internal fun SeqTopBar(title: String, onBack: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
-            SeqIconAction(Icons.Outlined.ArrowBack, "Back", onClick = onBack,
+            SeqIconAction(Icons.Outlined.ArrowBack, stringResource(R.string.ui_back), onClick = onBack,
                 tint = SeqColors.Text)
         }
         Text(title, fontWeight = FontWeight.Bold, fontSize = 23.sp)
@@ -1587,8 +1597,8 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            SeqNeonHeader(SeqHeroKind.HISTORY, "Test History",
-                "Recent test runs · " + reports.size)
+            SeqNeonHeader(SeqHeroKind.HISTORY, stringResource(R.string.ui_test_history),
+                stringResource(R.string.ui_recent_runs, reports.size))
         }
         if (reports.isEmpty()) {
             item {
@@ -1598,7 +1608,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                         Icon(Icons.Outlined.AssignmentTurnedIn, null,
                             tint = SeqColors.Teal, modifier = Modifier.size(29.dp))
                         Text(stringResource(R.string.ui_no_runs), fontWeight = FontWeight.SemiBold)
-                        Text("Run your first Test Plan to see session results here.",
+                        Text(stringResource(R.string.ui_first_run_hint),
                             color = SeqColors.Muted, fontSize = 12.sp)
                     }
                 }
@@ -1639,8 +1649,7 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                         Text(historyDate(report.startedAt), color = SeqColors.Muted,
                             fontSize = 11.sp)
                     }
-                    Text("Duration " + duration(report.durationSeconds) + " · " +
-                        report.completedCycles + if (report.completedCycles == 1) " cycle" else " cycles",
+                    Text(stringResource(R.string.ui_history_duration, duration(report.durationSeconds)) + " · " + pluralStringResource(R.plurals.ui_cycles_count, report.completedCycles, report.completedCycles),
                         color = SeqColors.Text, fontSize = 13.sp)
                     if (report.status != "FINISHED" && report.reason.isNotBlank()) {
                         Text(report.reason, color = SeqColors.Muted, fontSize = 12.sp,
@@ -1675,8 +1684,8 @@ private fun SequmioHistory(reports: List<HistoryRunSummary>) {
                             SeqTextButton(onClick = {
                                 expandedReportId = if (expanded) null else report.id
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (expanded) "Show fewer apps"
-                                    else "Show all " + report.apps.size + " apps", fontSize = 12.sp)
+                                Text(if (expanded) stringResource(R.string.ui_show_fewer)
+                                    else stringResource(R.string.ui_show_all_apps, report.apps.size), fontSize = 12.sp)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp
                                     else Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp))
@@ -1706,10 +1715,10 @@ private fun HistoryEventLog(report: HistoryRunSummary, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SeqTopBar(stringResource(R.string.ui_event_log), onBack)
         Text(historyDate(report.startedAt) + " · " + report.status + " · " +
-            report.events.size + " events", fontSize = 12.sp, color = SeqColors.Muted)
+            pluralStringResource(R.plurals.ui_events_count, report.events.size, report.events.size), fontSize = 12.sp, color = SeqColors.Muted)
         if (report.events.isEmpty()) {
             SeqCard(Modifier.fillMaxWidth()) {
-                Text("No events saved for this run.", modifier = Modifier.padding(16.dp),
+                Text(stringResource(R.string.ui_no_events), modifier = Modifier.padding(16.dp),
                     color = SeqColors.Muted, fontSize = 13.sp)
             }
         } else {

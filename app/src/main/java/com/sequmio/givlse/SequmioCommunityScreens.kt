@@ -6,6 +6,7 @@ import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -252,15 +253,14 @@ internal fun SequmioSettings(
     reportConsentRevision: Int = 0,
     qaNameSharing: Boolean = false,
     onQaNameSharing: (Boolean) -> Unit = {},
-    canChangeLanguage: Boolean = true
+    canChangeLanguage: Boolean = true,
+    onLanguage: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = account.profile
-    var showLanguage by remember { mutableStateOf(false) }
     val languageTag = AppLanguage.selected(context)
     val systemLanguage = stringResource(R.string.ui_system_language)
-    val languageError = stringResource(R.string.ui_language_error)
     val languageBusy = stringResource(R.string.ui_language_busy)
     val uploadPrefs = remember { CloudUploadPrefs(context) }
     val indicatorPrefs = remember { com.sequmio.givlse.data.SettingsStore(context) }
@@ -382,7 +382,7 @@ internal fun SequmioSettings(
         SeqCard(Modifier.fillMaxWidth()) {
             SettingsMenuRow(Icons.Outlined.Language, stringResource(R.string.ui_language),
                 if (!canChangeLanguage || account.busy) languageBusy else AppLanguage.label(languageTag, systemLanguage),
-                onClick = { if (canChangeLanguage && !account.busy) showLanguage = true })
+                onClick = { if (canChangeLanguage && !account.busy) onLanguage() })
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", stringResource(R.string.ui_reports_requirement),
                 onClick = { showReports = true }, trailing = {
@@ -419,31 +419,6 @@ internal fun SequmioSettings(
                 onClick = onAbout)
         }
     }
-    if (showLanguage) AlertDialog(
-        onDismissRequest = { showLanguage = false },
-        title = { Text(stringResource(R.string.ui_language)) },
-        text = {
-            Column {
-                AppLanguage.tags.forEach { tag ->
-                    val choose: () -> Unit = {
-                        if (canChangeLanguage && !account.busy) {
-                            showLanguage = false
-                            val activity = context as? Activity
-                            if (activity == null || !AppLanguage.apply(activity, tag))
-                                android.widget.Toast.makeText(context, languageError, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable(enabled = canChangeLanguage && !account.busy, onClick = choose).padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.RadioButton(selected = languageTag == tag, onClick = null, enabled = canChangeLanguage && !account.busy)
-                        Spacer(Modifier.width(12.dp))
-                        Text(AppLanguage.label(tag, systemLanguage))
-                    }
-                }
-            }
-        },
-        confirmButton = { SeqDialogButton(onClick = { showLanguage = false }) { Text(stringResource(R.string.ui_close)) } }
-    )
     if (showEvidence) EvidenceSettingsDialog(account,
         onDismiss = { showEvidence = false },
         onConsentChanged = { evidenceConsent = it })
@@ -523,6 +498,43 @@ internal fun SequmioSettings(
         )
     }
 
+}
+
+@Composable
+internal fun SequmioLanguageSettings(canChangeLanguage: Boolean, onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val languageTag = AppLanguage.selected(context)
+    val systemLanguage = stringResource(R.string.ui_system_language)
+    val error = stringResource(R.string.ui_language_error)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SeqTopBar(stringResource(R.string.ui_language), onBack)
+        if (!canChangeLanguage) Text(stringResource(R.string.ui_language_busy), color = SeqColors.Muted, fontSize = 12.sp)
+        SeqCard(Modifier.fillMaxWidth()) {
+            AppLanguage.tags.forEachIndexed { index, tag ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(
+                        selected = languageTag == tag, enabled = canChangeLanguage,
+                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                        onClick = {
+                            val activity = context as? Activity
+                            if (activity == null || !AppLanguage.apply(activity, tag))
+                                android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    ).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.RadioButton(selected = languageTag == tag, onClick = null, enabled = canChangeLanguage)
+                    Spacer(Modifier.width(12.dp))
+                    Text(AppLanguage.label(tag, systemLanguage), fontSize = 15.sp)
+                }
+                if (index < AppLanguage.tags.lastIndex) HorizontalDivider(color = SeqColors.Border.copy(alpha = 0.65f))
+            }
+        }
+    }
 }
 
 @Composable
