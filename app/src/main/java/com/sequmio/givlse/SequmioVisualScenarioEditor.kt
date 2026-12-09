@@ -242,7 +242,7 @@ internal fun SequmioVisualScenarioEditor(
                                 label = { Text(option, fontSize = 11.sp) })
                         }
                 }
-                Text("${steps.size} steps · $checks checks · " + if (issues == 0) "Ready to validate" else "$issues to review",
+                Text(stringResource(R.string.final_editor_counts, steps.size, checks) + " · " + if (issues == 0) stringResource(R.string.final_ready_validate) else stringResource(R.string.final_issues_count, issues),
                     color = if (issues == 0) SeqColors.Teal else SeqColors.Error, fontSize = 12.sp)
                 if (startingSuite == "REGRESSION") Text(stringResource(R.string.loc_regression_new_pass),
                     fontSize = 12.sp, color = SeqColors.Muted)
@@ -325,10 +325,10 @@ internal fun SequmioVisualScenarioEditor(
                                 null, tint = tint, modifier = Modifier.size(23.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                                 Text(if (isCondition) stringResource(R.string.loc_condition) else if (isCheck) stringResource(R.string.loc_verification) else stringResource(R.string.loc_action), color = tint, fontSize = 10.sp)
-                                Text(StepUi.title(StepUi.editorAction(step)), fontWeight = FontWeight.Bold)
+                                Text(localizedScenarioText(StepUi.title(StepUi.editorAction(step))), fontWeight = FontWeight.Bold)
                                 val detail = when (action) {
                                     "WAIT" -> msToSeconds(params.optLong("duration_ms", 1000)) + " seconds"
-                                    "SWIPE" -> StepUi.direction(params)
+                                    "SWIPE" -> localizedScenarioText(StepUi.direction(params))
                                     ScenarioCodec.COPY_TO_CLIPBOARD -> "Predefined text · " + params.optString("text").length + " characters"
                                     "ASSERT_TEXT" -> element + " = " + params.optString("expected")
                                     else -> element.ifBlank {
@@ -336,10 +336,10 @@ internal fun SequmioVisualScenarioEditor(
                                     }
                                 }
                                 if (detail.isNotBlank()) Text(detail.take(100), color = SeqColors.Muted, fontSize = 12.sp)
-                                if (isCondition) Text("TRUE: " + ConditionalSteps.label(rowObjects, i, params.optString("on_true")) +
-                                    " · FALSE: " + ConditionalSteps.label(rowObjects, i, params.optString("on_false")),
+                                if (isCondition) Text("TRUE: " + localizedScenarioText(ConditionalSteps.label(rowObjects, i, params.optString("on_true"))) +
+                                    " · FALSE: " + localizedScenarioText(ConditionalSteps.label(rowObjects, i, params.optString("on_false"))),
                                     color = SeqColors.Muted, fontSize = 11.sp)
-                                if (isCheck || isCondition) Text("Wait up to " + msToSeconds(ScenarioCodec.assertionTimeoutMs(params)) + " s",
+                                if (isCheck || isCondition) Text(stringResource(R.string.final_wait_up, msToSeconds(ScenarioCodec.assertionTimeoutMs(params))),
                                     color = SeqColors.Muted, fontSize = 11.sp)
                                 if (warning != null) Text(warning, color = SeqColors.Error, fontSize = 12.sp)
                             }
@@ -367,7 +367,7 @@ internal fun SequmioVisualScenarioEditor(
             }
 
         }
-        if (validation.isNotBlank()) Text(validation,
+        if (validation.isNotBlank()) Text(localizedScenarioText(validation),
             color = if (validation == "Valid scenario") SeqColors.Success else SeqColors.Error)
         SeqPrimaryButton(stringResource(R.string.loc_run_case), onClick = {
             validation = runCatching { onRun(finalDraft()).orEmpty() }.getOrElse { it.message ?: "Unable to run" }
@@ -398,8 +398,8 @@ internal fun SequmioVisualScenarioEditor(
                         addKind = ""
                     }) {
                         Column(Modifier.fillMaxWidth()) {
-                            Text(StepUi.title(action), fontWeight = FontWeight.Bold)
-                            Text(StepUi.explanation(action), color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(localizedScenarioText(StepUi.title(action)), fontWeight = FontWeight.Bold)
+                            Text(localizedScenarioText(StepUi.explanation(action)), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -444,10 +444,10 @@ internal fun SequmioVisualScenarioEditor(
             if (error != null) { pickPending = false; validation = error }
         }
         AlertDialog(onDismissRequest = { if (!pickPending) editing = -1 },
-            title = { Text("Step ${index + 1} · " + StepUi.title(StepUi.editorAction(step))) },
+            title = { Text(stringResource(R.string.final_step_number, index + 1) + " · " + localizedScenarioText(StepUi.title(StepUi.editorAction(step)))) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(StepUi.explanation(StepUi.editorAction(step)), color = SeqColors.Muted, fontSize = 13.sp)
+                    Text(localizedScenarioText(StepUi.explanation(StepUi.editorAction(step))), color = SeqColors.Muted, fontSize = 13.sp)
                     if (StepUi.requiresElement(action)) {
                         Text(if (positionOnly) stringResource(R.string.loc_selected_position) else stringResource(R.string.loc_selected_element), fontWeight = FontWeight.SemiBold)
                         Text(StepUi.elementLabel(step).ifBlank {
@@ -489,14 +489,14 @@ internal fun SequmioVisualScenarioEditor(
                             var open by remember(index, key) { mutableStateOf(false) }
                             Text(if (key == "on_true") "IF TRUE" else "IF FALSE", fontWeight = FontWeight.SemiBold)
                             TextButton(onClick = { open = !open }) {
-                                Text(ConditionalSteps.label(rowObjects, index, params.optString(key)) + "  ▾")
+                                Text(localizedScenarioText(ConditionalSteps.label(rowObjects, index, params.optString(key))) + "  ▾")
                             }
                             if (open) {
                                 TextButton(onClick = { updateParam(key, ConditionalSteps.NEXT); open = false }) { Text(stringResource(R.string.loc_next_step)) }
                                 rowObjects.forEachIndexed { i, row ->
                                     if (i > index && row.optString("step_id").isNotBlank()) {
                                         TextButton(onClick = { updateParam(key, row.optString("step_id")); open = false }) {
-                                            Text("Step ${i + 1} · " + StepUi.title(StepUi.editorAction(row)))
+                                            Text(stringResource(R.string.final_step_number, i + 1) + " · " + localizedScenarioText(StepUi.title(StepUi.editorAction(row))))
                                         }
                                     }
                                 }
@@ -542,7 +542,7 @@ internal fun SequmioVisualScenarioEditor(
                                         next.keys().forEach { k -> if (k != "duration_ms" || !p.has(k)) p.put(k, next.get(k)) }
                                         obj.put("params", p)
                                     }
-                                }, label = { Text(dir, fontSize = 10.sp) })
+                                }, label = { Text(localizedScenarioText(dir), fontSize = 10.sp) })
                             }
                         }
                     }
@@ -593,8 +593,8 @@ internal fun SequmioVisualScenarioEditor(
                             Text(stringResource(R.string.loc_optional_step))
                         }
                     }
-                    StepUi.warning(step)?.let { Text(it, color = SeqColors.Error, fontSize = 12.sp) }
-                    if (validation.isNotBlank()) Text(validation, color = SeqColors.Error, fontSize = 12.sp)
+                    StepUi.warning(step)?.let { Text(localizedScenarioText(it), color = SeqColors.Error, fontSize = 12.sp) }
+                    if (validation.isNotBlank()) Text(localizedScenarioText(validation), color = SeqColors.Error, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { move(index, index - 1) }, enabled = index > 0 && !pickPending) { Text(stringResource(R.string.loc_move_up)) }
                         TextButton(onClick = { move(index, index + 1) }, enabled = index < steps.lastIndex && !pickPending) { Text(stringResource(R.string.loc_move_down)) }

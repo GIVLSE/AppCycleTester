@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
     private fun showAccessibilitySettings() {
         if (!tryOpenSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) &&
             !tryOpenSettings(Intent(Settings.ACTION_SETTINGS))) {
-            Toast.makeText(this, "Open Android Settings > Accessibility manually.",
+            Toast.makeText(this, getString(R.string.final_open_access_manually),
                 Toast.LENGTH_LONG).show()
         }
     }

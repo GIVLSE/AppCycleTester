@@ -704,9 +704,9 @@ internal fun SequmioApp(
                 Page.MY_APP -> if (restoring) {
                     Column(Modifier.fillMaxSize().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SeqNeonHeader(SeqHeroKind.DEVELOPER, "My App", "Developer listing")
+                        SeqNeonHeader(SeqHeroKind.DEVELOPER, stringResource(R.string.ui_my_app), stringResource(R.string.ui_developer_listing))
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Restoring your apps from your Google account…", color = SeqColors.Muted)
+                        Text(stringResource(R.string.final_restoring_apps), color = SeqColors.Muted)
                     }
                 } else key(ownerUid, ownAppDraft.packageName, draftRevision) {
                     SequmioDeveloperApp(
@@ -958,10 +958,10 @@ internal fun SequmioApp(
         page == Page.RUNNER && !active && !startRequested && !recorder.recording &&
         reportConsentFor == null && completion == null && pendingReview == null && store.onboardingFinished()) {
         AlertDialog(onDismissRequest = { saveNameDecision(false) },
-            title = { Text("Share your QA name?") },
-            text = { Text("Let developers of apps you join see your Google display name in Joined QA. Your email and private profile stay private. You can change this in Settings.") },
-            confirmButton = { SeqDialogButton(onClick = { saveNameDecision(true) }) { Text("Share name") } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { saveNameDecision(false) }) { Text("Keep anonymous") } })
+            title = { Text(stringResource(R.string.final_share_qa_name_title)) },
+            text = { Text(stringResource(R.string.final_share_qa_name_disclosure)) },
+            confirmButton = { SeqDialogButton(onClick = { saveNameDecision(true) }) { Text(stringResource(R.string.final_share_name)) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { saveNameDecision(false) }) { Text(stringResource(R.string.final_anonymous)) } })
     }
     if (recordingFinishedGuide && page == Page.SCENARIO_EDITOR) AlertDialog(
         onDismissRequest = { recordingFinishedGuide = false },
@@ -1186,7 +1186,7 @@ private fun SequmioHome(
                                         if (active && runner.currentIndex == index) {
                                             SeqChip("Running", SeqColors.Teal)
                                         } else {
-                                            SeqChip("Included", SeqColors.Success,
+                                            SeqChip(stringResource(R.string.final_included), SeqColors.Success,
                                                 icon = Icons.Outlined.Check)
                                         }
                                         if (!active) {

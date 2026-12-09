@@ -44,7 +44,7 @@ internal fun SequmioSuiteManager(
         SeqTopBar(stringResource(R.string.loc_test_suites), onBack)
         Text(if (initial.appType == com.sequmio.givlse.data.AppType.GAME) stringResource(R.string.loc_game_suite_info) else stringResource(R.string.loc_auto_suite_info),
             color = SeqColors.Muted, fontSize = 13.sp)
-        Text("Cases " + cases.size + "/12", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(stringResource(R.string.final_suite_cases, cases.size), fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SeqPrimaryButton(stringResource(R.string.loc_create_case_plus), onClick = {
             if (cases.size < 12 && initial.packageName.isNotBlank()) {
                 val raw = if (initial.appType == com.sequmio.givlse.data.AppType.GAME)
@@ -61,8 +61,7 @@ internal fun SequmioSuiteManager(
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.loc_start_smoke), fontWeight = FontWeight.SemiBold)
-                    Text("Example: launch your app, tap the main action and assert that " +
-                        "the expected screen or text is visible.",
+                    Text(stringResource(R.string.final_suite_example),
                         color = SeqColors.Muted, fontSize = 13.sp)
                 }
             }
@@ -132,9 +131,7 @@ internal fun SequmioSuiteManager(
                 }
             }
         }
-        Text("Smoke: basic critical paths. Feature: new behavior under test. " +
-            "Regression: a reviewed scenario with at least one local PASS. " +
-            "An edited regression scenario should be revalidated before use.",
+        Text(stringResource(R.string.final_suite_explanation),
             color = SeqColors.Muted, fontSize = 12.sp)
     }
 }
