@@ -10,7 +10,8 @@ data class MyAppDraft(
     val googleGroupUrl: String = "",
     val optInUrl: String = "",
     val playStoreUrl: String = "",
-    val scenarioJson: String = ""
+    val scenarioJson: String = "",
+    val appType: AppType = AppType.APPLICATION
 ) {
     fun validateDetails(): List<String> = buildList {
         if (appName.isBlank()) add("App name is required")
@@ -36,7 +37,10 @@ data class MyAppDraft(
         if (scenarioJson.length !in 41..48000)
             add("Test case data must contain 41 to 48000 characters")
         val scenarioError = runCatching {
-            ScenarioCodec.parseAll(scenarioJson, packageName)
+            val cases = ScenarioCodec.parseAll(scenarioJson, packageName)
+            require(cases.all { it.isManual || it.gamePlayback == (appType == AppType.GAME) }) {
+                "Review existing auto cases after changing app type. Game cases must use actions and a tester verdict."
+            }
         }.exceptionOrNull()
         if (scenarioError != null) add("Scenario: " + (scenarioError.message ?: "Invalid JSON"))
     }
@@ -80,7 +84,8 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             googleGroupUrl = json.optString("googleGroupUrl"),
             optInUrl = json.optString("optInUrl"),
             playStoreUrl = json.optString("playStoreUrl"),
-            scenarioJson = json.optString("scenarioJson")
+            scenarioJson = json.optString("scenarioJson"),
+            appType = AppType.fromStored(json.optString("appType"))
         )
     }
 
@@ -92,6 +97,7 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             .put("optInUrl", draft.optInUrl)
             .put("playStoreUrl", draft.playStoreUrl)
             .put("scenarioJson", draft.scenarioJson)
+            .put("appType", draft.appType.name)
             .toString()
 
     fun load(): MyAppDraft = loadPackage(prefs.getString(selection, "").orEmpty()) ?: MyAppDraft()

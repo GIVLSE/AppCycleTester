@@ -198,7 +198,11 @@ class RunReportStore(private val context: Context) {
                     }
                     arr.put(JSONObject()
                         .put("name", spec.name).put("suite", spec.suite).put("version", spec.version)
-                        .put("caseType", if (spec.isManual) "MANUAL" else "AUTO")
+                        .put("caseType", when {
+                            spec.isManual -> "MANUAL"
+                            spec.gamePlayback -> "GAME_PLAYBACK"
+                            else -> "AUTO"
+                        })
                         .put("cycle", cycle).put("iteration", iteration)
                         .put("estimatedSeconds", spec.totalDurationSec).put("timeoutSeconds", timeout)
                         .put("status", "RUNNING").put("reason", "")

@@ -51,6 +51,7 @@ internal class VisualElementPicker(
     private val app: InstalledApp,
     private val verification: Boolean,
     private val positionOnly: Boolean = false,
+    private val directPosition: Boolean = false,
     private val onResult: (PickedElement?, String?) -> Unit
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -311,6 +312,10 @@ internal class VisualElementPicker(
                 }
                 override fun onTouchEvent(e: MotionEvent): Boolean {
                     if (e.action == MotionEvent.ACTION_UP) {
+                        if (positionOnly && directPosition) {
+                            positionAt(e.rawX, e.rawY)?.let { complete(it, null) }
+                            return true
+                        }
                         val candidate = all.filter { it.bounds.contains(e.rawX.toInt(), e.rawY.toInt()) }
                             .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
                         picked = if (positionOnly) positionAt(e.rawX, e.rawY) else candidate?.let { select(it, all) }

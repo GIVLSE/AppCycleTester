@@ -650,6 +650,8 @@ internal fun SequmioDeveloperApp(
     var unpublishConfirm by remember { mutableStateOf(false) }
     var deleteTemplateConfirm by remember { mutableStateOf(false) }
     var caseTypeDialog by remember { mutableStateOf(false) }
+    var recordingGuide by remember { mutableStateOf(false) }
+    var typeMenu by remember { mutableStateOf(false) }
     var manualDurationDialog by remember { mutableStateOf(false) }
     var previewRefresh by remember { mutableIntStateOf(0) }
     var deleteCase by remember { mutableIntStateOf(-1) }
@@ -821,8 +823,23 @@ internal fun SequmioDeveloperApp(
                             onClick = { edited = form; editDetails = true }, enabled = editable)
                     }
                 })
+                if (!editDetails) Text("Type: " + form.appType.label, color = SeqColors.Muted, fontSize = 13.sp)
                 if (editDetails) {
                     CatalogTextField("App name", edited.appName) { edited = edited.copy(appName = it) }
+                    Text("Type", fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.fillMaxWidth()) {
+                        SeqGlassButton(edited.appType.label + "  ▾", SeqColors.Primary,
+                            onClick = { typeMenu = true }, enabled = editable, modifier = Modifier.fillMaxWidth())
+                        DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
+                            AppType.entries.forEach { type ->
+                                DropdownMenuItem(text = { Text(type.label) }, onClick = {
+                                    edited = edited.copy(appType = type); typeMenu = false
+                                })
+                            }
+                        }
+                    }
+                    if (edited.appType != form.appType && cases.isNotEmpty())
+                        Text("Existing cases are kept. Review them before publishing the new type.", color = SeqColors.Muted, fontSize = 12.sp)
                     CatalogTextField("Package name", edited.packageName) { edited = edited.copy(packageName = it) }
                     CatalogTextField("Description", edited.description, 3) { edited = edited.copy(description = it) }
                     HorizontalDivider(color = SeqColors.Border)
@@ -880,8 +897,10 @@ internal fun SequmioDeveloperApp(
                     val manual = ScenarioCodec.isManualCase(raw)
                     val timeout = if (seconds in 5..7200)
                         targetTimeLabel(com.sequmio.givlse.model.ExecutionPolicy.timeout(seconds, 0)) else "Not set"
-                    val caseValid = remember(raw, form.packageName) {
-                        runCatching { ScenarioCodec.parse(raw, form.packageName) }.isSuccess
+                    val caseValid = remember(raw, form.packageName, form.appType) {
+                        runCatching { ScenarioCodec.parse(raw, form.packageName) }.getOrNull()?.let {
+                            it.isManual || it.gamePlayback == (form.appType == AppType.GAME)
+                        } == true
                     }
                     Surface(shape = RoundedCornerShape(12.dp), color = SeqColors.Background.copy(alpha = 0.35f),
                         border = androidx.compose.foundation.BorderStroke(1.dp, SeqColors.Border)) {
@@ -938,11 +957,13 @@ internal fun SequmioDeveloperApp(
         title = { Text("Add test case") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (form.appType == AppType.GAME) Text("Recommended: one Manual test. Most games do not expose individual UI elements to Android.", color = SeqColors.Muted, fontSize = 13.sp)
                 SeqGlassButton("Auto test", SeqColors.Primary, onClick = {
                     caseTypeDialog = false
-                    onRecord(form)
+                    recordingGuide = true
                 }, enabled = editable && canAddCases, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
-                Text("Record actions and verify expected UI results.", color = SeqColors.Muted, fontSize = 12.sp)
+                Text(if (form.appType == AppType.GAME) "Record screen positions. QA confirms the result manually."
+                    else "Record actions and verify expected UI results.", color = SeqColors.Muted, fontSize = 12.sp)
                 SeqGlassButton("Manual test", SeqColors.Teal, onClick = {
                     caseTypeDialog = false
                     manualDurationDialog = true
@@ -950,6 +971,22 @@ internal fun SequmioDeveloperApp(
                 Text("Let testers interact with your app for a specified duration.", color = SeqColors.Muted, fontSize = 12.sp)
             }
         }, confirmButton = { SeqDialogButton(secondary = true, onClick = { caseTypeDialog = false }) { Text("Cancel") } })
+    if (recordingGuide) AlertDialog(onDismissRequest = { recordingGuide = false },
+        title = { Text(if (form.appType == AppType.GAME) "Record a game test" else "Record an app test") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (form.appType == AppType.GAME) {
+                    Text("Games usually draw their own UI. Sequmio can record screen positions, not individual game buttons.")
+                    Text("1. Tap Pick position.\n2. Tap the game button you want to record.\n3. Repeat for each button, then tap Stop.")
+                    Text("You can add more actions in the editor. QA will confirm the result manually. A single Manual test is recommended.", color = SeqColors.Muted, fontSize = 13.sp)
+                } else {
+                    Text("Use your app normally. Sequmio records supported taps and actions.")
+                    Text("To check a result, tap Pick Element, select a visible button or text, and choose what to verify.")
+                    Text("Tap Stop when finished. You can add or edit steps in the editor.", color = SeqColors.Muted, fontSize = 13.sp)
+                }
+            }
+        }, confirmButton = { SeqDialogButton(onClick = { recordingGuide = false; onRecord(form) }) { Text("Start recording") } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = { recordingGuide = false }) { Text("Cancel") } })
     if (manualDurationDialog) ManualTestDurationDialog(1, "Manual test", onCancel = { manualDurationDialog = false },
         onConfirm = { minutes ->
             require(editable && canAddCases && !editDetails && detailsReady && cases.size < 12) { "Cannot add test case now." }

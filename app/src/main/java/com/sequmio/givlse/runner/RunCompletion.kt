@@ -29,7 +29,7 @@ internal class RunCompletionAccumulator(targets: List<TestTarget>) {
 
     fun finish(status: String, reason: String, elapsedSeconds: Long, cycles: Int) =
         RunCompletion(id, status, reason, elapsedSeconds, cycles, apps.mapIndexed { i, app ->
-            if (manualOnly[i] && app.status == "PASSED") app.copy(status = "REVIEW_REQUIRED", reason = "Manual duration completed; confirm verdict") else app
+            if (manualOnly[i] && app.status == "PASSED") app.copy(status = "REVIEW_REQUIRED", reason = "Testing completed; confirm verdict") else app
         })
 }
 

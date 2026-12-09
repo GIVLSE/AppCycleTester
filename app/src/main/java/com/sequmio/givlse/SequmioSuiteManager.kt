@@ -40,13 +40,17 @@ internal fun SequmioSuiteManager(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         SeqTopBar("Test Suites", onBack)
-        Text("Automated tests need a verification; manual tests use a required foreground duration.",
+        Text(if (initial.appType == com.sequmio.givlse.data.AppType.GAME) "Game playback uses actions and a tester verdict; manual tests are recommended." else "Automated tests need a verification; manual tests use a required foreground duration.",
             color = SeqColors.Muted, fontSize = 13.sp)
         Text("Cases " + cases.size + "/12", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SeqPrimaryButton("+ Create test case", onClick = {
             if (cases.size < 12 && initial.packageName.isNotBlank()) {
-                persist(cases + ScenarioCodec.starter(initial.packageName))
-                message = "New test case added. Replace the placeholder assertion."
+                val raw = if (initial.appType == com.sequmio.givlse.data.AppType.GAME)
+                    ScenarioCodec.manualCase(initial.packageName, "Manual Test " + (cases.size + 1), 1)
+                    else ScenarioCodec.starter(initial.packageName)
+                persist(cases + raw)
+                message = if (initial.appType == com.sequmio.givlse.data.AppType.GAME)
+                    "Manual test added." else "New test case added. Replace the placeholder assertion."
             }
         }, enabled = cases.size < 12 && initial.packageName.isNotBlank(),
             modifier = Modifier.fillMaxWidth())
@@ -105,7 +109,7 @@ internal fun SequmioSuiteManager(
                     if (completed) Text("Local PASS verified for this scenario version",
                         color = SeqColors.Success, fontSize = 12.sp)
                     SeqTextButton(onClick = { onEdit(index) }) { Text("Edit test case →") }
-                    if (!manual && suite != "REGRESSION") {
+                    if (!manual && spec.getOrNull()?.gamePlayback != true && initial.appType != com.sequmio.givlse.data.AppType.GAME && suite != "REGRESSION") {
                         SeqTextButton(
                             onClick = {
                                 val modified = JSONObject(json)

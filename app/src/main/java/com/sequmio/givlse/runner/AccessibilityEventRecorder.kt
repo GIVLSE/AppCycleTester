@@ -48,6 +48,7 @@ object RecorderRuntime {
 class AccessibilityEventRecorder(
     private val service: AccessibilityService,
     private val app: InstalledApp,
+    private val gameMode: Boolean = false,
     private val onStopped: (String?) -> String
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -55,6 +56,16 @@ class AccessibilityEventRecorder(
     private var overlay: LinearLayout? = null
     private var picker: VisualElementPicker? = null
     private var positionTapPending = false
+    private var initialGamePick = gameMode
+    private fun openInitialGamePick(attempt: Int = 0) {
+        if (stopped || !initialGamePick) return
+        if (service.rootInActiveWindow?.packageName?.toString() == app.packageName) {
+            initialGamePick = false
+            pickPosition()
+        } else if (attempt < 30) {
+            handler.postDelayed({ openInitialGamePick(attempt + 1) }, 200L)
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var paused = false
     private var stopped = false
@@ -73,6 +84,7 @@ class AccessibilityEventRecorder(
         val intent = Intent.makeMainActivity(ComponentName(app.packageName, app.activityClass))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         service.startActivity(intent)
+        if (gameMode) handler.postDelayed({ openInitialGamePick() }, 250L)
         null
     } catch (error: Exception) {
         overlay?.let { runCatching { wm.removeView(it) } }
@@ -105,16 +117,16 @@ class AccessibilityEventRecorder(
         }
         root.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         val check = Button(service).apply {
-            this.text = "Check"
+            this.text = "Pick Element"
             isAllCaps = false
             setOnClickListener { pickVerification() }
         }
         val tap = Button(service).apply {
-            this.text = "Tap"
+            this.text = if (gameMode) "Pick position" else "Position"
             isAllCaps = false
             setOnClickListener { pickPosition() }
         }
-        for (control in listOf(tap, check, pause, stop)) {
+        for (control in if (gameMode) listOf(tap, pause, stop) else listOf(tap, check, pause, stop)) {
             control.minWidth = 0
             control.minimumWidth = 0
             control.setPadding(4, 0, 4, 0)
@@ -138,6 +150,7 @@ class AccessibilityEventRecorder(
     /** Explicit one-shot position pick; no raw touch monitoring. Replay once while recording. */
     private fun pickPosition() {
         if (stopped || paused || picker != null || positionTapPending || steps.length() >= 50) return
+        initialGamePick = false
         val pickedAt = SystemClock.uptimeMillis()
         togglePause()
         overlay?.visibility = android.view.View.GONE
@@ -149,7 +162,7 @@ class AccessibilityEventRecorder(
             RecorderRuntime.set(RecorderState(recording = true, paused = paused,
                 stepCount = steps.length(), message = "Recording " + app.label))
         }
-        val session = VisualElementPicker(service, app, false, positionOnly = true) { element, _ ->
+        val session = VisualElementPicker(service, app, false, positionOnly = true, directPosition = gameMode) { element, _ ->
             picker = null
             if (stopped || element == null) { restore(); return@VisualElementPicker }
             positionTapPending = true
@@ -198,6 +211,7 @@ class AccessibilityEventRecorder(
     }
 
     private fun pickVerification() {
+        if (gameMode) return
         if (stopped || picker != null || positionTapPending || steps.length() >= 50) return
         val wasPaused = paused
         val pickedAt = SystemClock.uptimeMillis()
@@ -247,6 +261,7 @@ class AccessibilityEventRecorder(
     }
 
     fun onEvent(event: AccessibilityEvent) {
+        if (gameMode) return // Explicit position picks are the only recorded game actions.
         if (stopped || paused || picker != null || positionTapPending || event.packageName?.toString() != app.packageName) return
         if (steps.length() >= 50) { stop(); return }
         val type = event.eventType
@@ -332,7 +347,8 @@ class AccessibilityEventRecorder(
             .coerceIn(5L, 7200L).toInt()
         val json = if (steps.length() == 0) null else JSONObject()
             .put("schema_version", 1)
-            .put("meta", JSONObject().put("name", "Recorded " + app.label))
+            .put("meta", JSONObject().put("name", "Recorded " + app.label)
+                .apply { if (gameMode) put("game_playback", true).put("suite", "FEATURE") })
             .put("target", JSONObject().put("package_name", app.packageName))
             .put("execution", JSONObject().put("total_duration_sec", duration)
                 .put("loop_steps", false))

@@ -253,11 +253,19 @@ internal fun SequmioApp(
         if (resultOpenVersion > 0) page = Page.RUNNER
     }
     var recorderNotice by remember(ownerUid) { mutableStateOf("") }
+    var recordingFinishedGuide by remember(ownerUid) { mutableStateOf(false) }
     var selectedScenarioIndex by remember(ownerUid) { mutableIntStateOf(0) }
     val recorder by RecorderRuntime.state.collectAsState()
     LaunchedEffect(recorder) {
         if (!recorder.recording && recorder.message.isNotBlank()) {
-            if (recorder.message.startsWith("Test case created")) reloadDraft()
+            if (recorder.message.startsWith("Test case created")) {
+                reloadDraft()
+                selectedScenarioIndex = (runCatching { ScenarioCodec.split(ownAppDraft.scenarioJson).lastIndex }.getOrDefault(-1))
+                if (selectedScenarioIndex >= 0) {
+                    page = Page.SCENARIO_EDITOR
+                    recordingFinishedGuide = true
+                }
+            }
             recorderNotice = recorder.message
             RecorderRuntime.set(com.sequmio.givlse.runner.RecorderState())
         }
@@ -911,6 +919,13 @@ internal fun SequmioApp(
             )
         }
     }
+    if (recordingFinishedGuide && page == Page.SCENARIO_EDITOR) AlertDialog(
+        onDismissRequest = { recordingFinishedGuide = false },
+        title = { Text("Recording complete") },
+        text = { Text(if (ownAppDraft.appType == com.sequmio.givlse.data.AppType.GAME)
+            "Your recorded positions are ready. Use + Action to add more steps or edit existing ones. QA will confirm the game result manually."
+            else "Your recorded steps are ready. Use + Action, + Verification or + Condition to add steps. Review your test, then save it.") },
+        confirmButton = { SeqDialogButton(onClick = { recordingFinishedGuide = false }) { Text("Edit test case") } })
     reportConsentFor?.let { uid ->
         QaReportsConsentDialog(
             initialEvidence = evidenceEnabled,
@@ -1231,7 +1246,7 @@ private fun ManualVerdictDialog(request: ManualReviewRequest, store: RunReportSt
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(request.label, fontWeight = FontWeight.Bold)
-                Text("The required testing time is complete. Did the app work as expected? Your verdict applies to all completed manual cases for this app.")
+                Text("Testing is complete. Did the app work as expected? Your verdict applies to all completed tester-reviewed cases for this app.")
                 Text("Your verdict and failure comment are included in the QA report when sharing is enabled. Do not include personal data or passwords.",
                     color = SeqColors.Muted, fontSize = 12.sp)
                 if (failed) {

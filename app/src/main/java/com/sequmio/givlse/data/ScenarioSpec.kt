@@ -20,9 +20,11 @@ data class ScenarioSpec(
     val steps: List<ScenarioStep>,
     val suite: String = "SMOKE",
     val version: Int = 1,
-    val regressionApproved: Boolean = false
+    val regressionApproved: Boolean = false,
+    val gamePlayback: Boolean = false
 ) {
     val isManual: Boolean get() = steps.singleOrNull()?.action == ScenarioCodec.MANUAL_TEST
+    val requiresTesterVerdict: Boolean get() = isManual || gamePlayback
     /** Manual duration is a minimum foreground requirement, not an auto-action timeout. */
     fun timeoutSeconds(override: Int): Int = if (isManual)
         maxOf(com.sequmio.givlse.model.ExecutionPolicy.timeout(totalDurationSec, 0), override)
@@ -73,6 +75,9 @@ object ScenarioCodec {
         require(scenarios.size in 1..12) { "Specify 1–12 test cases" }
         val parsed = scenarios.map { parse(it, expectedPackage) }
         require(parsed.sumOf { it.steps.size } <= 150) { "Too many combined test steps" }
+        require(parsed.none { it.gamePlayback } || parsed.all { it.requiresTesterVerdict }) {
+            "Game playback cannot be mixed with automatically verified application cases"
+        }
         return parsed
     }
 
@@ -179,24 +184,32 @@ object ScenarioCodec {
                 step.optBoolean("optional", false), step.optString("step_id")))
         }
         val manual = steps.singleOrNull()?.action == MANUAL_TEST
-        require(manual || steps.any { it.action in assertionActions }) {
+        val meta = data.optJSONObject("meta") ?: JSONObject()
+        val gamePlayback = meta.optBoolean("game_playback", false)
+        if (gamePlayback) {
+            require(!manual && steps.none { it.action in assertionActions || it.action in ConditionalSteps.actions || it.action == MANUAL_TEST }) {
+                "Game playback supports actions only; remove verifications and conditions"
+            }
+            require(steps.any { it.action in setOf("CLICK", "SWIPE", "INPUT_TEXT", "SYSTEM_BACK") && !it.optional }) {
+                "Add at least one required game interaction"
+            }
+        } else require(manual || steps.any { it.action in assertionActions }) {
             "Add an expected-result assertion; actions alone are not a QA test"
         }
         ConditionalSteps.validate(steps)
-        val meta = data.optJSONObject("meta") ?: JSONObject()
         val name = meta.optString("name", "Smoke test").take(120)
         val suite = meta.optString("suite", "SMOKE").uppercase()
         val version = meta.optInt("version", 1)
         require(suite in allowedSuites) { "Unsupported test suite" }
         require(version in 1..1000000) { "Scenario version must be positive" }
         val approved = meta.optBoolean("regression_approved", false)
-        require(!manual || suite != "REGRESSION") { "Manual tests cannot be approved as automated regression tests" }
+        require(!(manual || gamePlayback) || suite != "REGRESSION") { "Tester-reviewed cases cannot be approved as automated regression tests" }
         require(suite != "REGRESSION" || approved) {
             "Regression suite needs explicit approval after a real local PASS"
         }
         return ScenarioSpec(packageName, name, duration,
             execution.optBoolean("loop_steps", false), steps,
-            suite, version, approved)
+            suite, version, approved, gamePlayback)
     }
 
     private fun validSelector(s: JSONObject?): Boolean =

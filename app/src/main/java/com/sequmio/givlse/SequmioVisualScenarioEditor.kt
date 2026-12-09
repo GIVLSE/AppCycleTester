@@ -80,7 +80,8 @@ internal fun SequmioVisualScenarioEditor(
         runCatching { JSONObject(initial.scenarioJson) }.getOrElse { JSONObject() }
     }
     val originalMeta = parsed.optJSONObject("meta") ?: JSONObject()
-    val startingSuite = originalMeta.optString("suite", "SMOKE")
+    val gameMode = initial.appType == com.sequmio.givlse.data.AppType.GAME
+    val startingSuite = if (gameMode && originalMeta.optString("suite") == "REGRESSION") "FEATURE" else originalMeta.optString("suite", "SMOKE")
     var name by rememberSaveable(initial.scenarioJson) { mutableStateOf(originalMeta.optString("name", "UI smoke test")) }
     var suite by rememberSaveable(initial.scenarioJson) { mutableStateOf(startingSuite) }
     var duration by rememberSaveable(initial.scenarioJson) {
@@ -116,11 +117,16 @@ internal fun SequmioVisualScenarioEditor(
         editing = -1
     }
     fun snapshot(): JSONObject {
-        if (showJson) return JSONObject(rawJson)
+        if (showJson) return JSONObject(rawJson).apply {
+            val meta = optJSONObject("meta") ?: JSONObject()
+            if (gameMode) meta.put("game_playback", true) else meta.remove("game_playback")
+            put("meta", meta)
+        }
         val root = JSONObject(baseJson)
         root.put("schema_version", 1)
         val meta = root.optJSONObject("meta") ?: JSONObject()
         meta.put("name", name.trim()).put("suite", suite)
+        if (gameMode) meta.put("game_playback", true) else meta.remove("game_playback")
         root.put("meta", meta)
         val target = root.optJSONObject("target") ?: JSONObject()
         root.put("target", target.put("package_name", initial.packageName))
@@ -136,13 +142,16 @@ internal fun SequmioVisualScenarioEditor(
         val oldVersion = originalMeta.optInt("version", 1)
         val changed = updated.toString() != parsed.toString()
         meta.put("version", if (changed) oldVersion + 1 else oldVersion)
+        if (gameMode && meta.optString("suite") == "REGRESSION")
+            meta.put("suite", "FEATURE").put("regression_approved", false)
         val chosenSuite = meta.optString("suite", "SMOKE")
         if (startingSuite == "REGRESSION" && changed && chosenSuite == "REGRESSION")
             meta.put("suite", "FEATURE").put("regression_approved", false)
         else if (chosenSuite != "REGRESSION") meta.put("regression_approved", false)
         updated.put("meta", meta)
         val raw = updated.toString()
-        ScenarioCodec.parse(raw, initial.packageName)
+        val spec = ScenarioCodec.parse(raw, initial.packageName)
+        require(!gameMode || spec.gamePlayback) { "Game playback requires a tester verdict" }
         return initial.copy(scenarioJson = raw)
     }
     fun requestBack() {
@@ -157,7 +166,7 @@ internal fun SequmioVisualScenarioEditor(
             ConditionalSteps.label(rowObjects, i, row.optJSONObject("params")?.optString(key).orEmpty()) == "Invalid target"
         }
     }
-    val issues = rowObjects.count { StepUi.warning(it) != null } + branchIssues + if (checks == 0) 1 else 0
+    val issues = rowObjects.count { StepUi.warning(it) != null } + branchIssues + if (!gameMode && checks == 0) 1 else 0
     val scroll = rememberScrollState()
     val bounds = remember(steps.size, showJson, pickPending) { mutableStateMapOf<Int, StepBounds>() }
     var dragging by remember { mutableIntStateOf(-1) }
@@ -264,7 +273,16 @@ internal fun SequmioVisualScenarioEditor(
         if (showJson) {
             SmartField("Advanced scenario JSON", rawJson, multiline = true) { rawJson = it }
         } else {
-            if (checks == 0) Text("Add a verification to tell Sequmio what should happen.", color = SeqColors.Error, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SeqGlassButton("+ Action", SeqColors.Primary, onClick = { addKind = "action" },
+                    enabled = steps.size < 50, modifier = Modifier.weight(1f))
+                SeqGlassButton("+ Verification", SeqColors.Teal, onClick = { addKind = "check" },
+                    enabled = !gameMode && steps.size < 50, modifier = Modifier.weight(1f))
+            }
+            SeqGlassButton("+ Condition", SeqColors.Teal, onClick = { addKind = "condition" },
+                enabled = !gameMode && steps.size < 50, modifier = Modifier.fillMaxWidth())
+            if (gameMode) Text("Game playback: actions only. QA confirms the result manually.", color = SeqColors.Muted, fontSize = 13.sp)
+            else if (checks == 0) Text("Add a verification to tell Sequmio what should happen.", color = SeqColors.Error, fontSize = 13.sp)
             rowObjects.forEachIndexed { i, step ->
                 val action = step.optString("action")
                 val isCheck = action in StepUi.checks
@@ -337,14 +355,7 @@ internal fun SequmioVisualScenarioEditor(
                 }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeqGlassButton("+ Action", SeqColors.Primary, onClick = { addKind = "action" },
-                    enabled = steps.size < 50, modifier = Modifier.weight(1f))
-                SeqGlassButton("+ Verification", SeqColors.Teal, onClick = { addKind = "check" },
-                    enabled = steps.size < 50, modifier = Modifier.weight(1f))
-            }
-            SeqGlassButton("+ Condition", SeqColors.Teal, onClick = { addKind = "condition" },
-                enabled = steps.size < 50, modifier = Modifier.fillMaxWidth())
+
         }
         if (validation.isNotBlank()) Text(validation,
             color = if (validation == "Valid scenario") SeqColors.Success else SeqColors.Error)
@@ -362,7 +373,7 @@ internal fun SequmioVisualScenarioEditor(
         }
     }
     }
-    if (addKind.isNotBlank()) AlertDialog(onDismissRequest = { addKind = "" },
+    if (addKind.isNotBlank() && (!gameMode || addKind == "action")) AlertDialog(onDismissRequest = { addKind = "" },
         title = { Text(when (addKind) { "check" -> "Add Verification"; "condition" -> "Add Condition"; else -> "Add Action" }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -443,7 +454,7 @@ internal fun SequmioVisualScenarioEditor(
                             val prior = rowObjects.take(index).filter { StepUi.hasSelector(it) }.distinctBy {
                                 it.optJSONObject("selector").toString()
                             }
-                            if (prior.isNotEmpty()) {
+                            if (prior.isNotEmpty() && !gameMode) {
                                 var previousOpen by remember { mutableStateOf(false) }
                                 TextButton(onClick = { previousOpen = !previousOpen }) { Text("Use element from earlier step") }
                                 if (previousOpen) prior.forEach { old ->

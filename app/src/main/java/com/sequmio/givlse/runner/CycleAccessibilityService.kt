@@ -308,7 +308,8 @@ class CycleAccessibilityService : AccessibilityService() {
             ?: return "Save your My App package name before recording"
         if (target.packageName != draft.packageName)
             return "Save your My App package name before recording"
-        val instance = AccessibilityEventRecorder(this, target) { json ->
+        val instance = AccessibilityEventRecorder(this, target,
+            gameMode = draft.appType == com.sequmio.givlse.data.AppType.GAME) { json ->
             recorder = null
             val result = when {
                 json == null -> "No UI actions recorded in the app."
@@ -322,7 +323,7 @@ class CycleAccessibilityService : AccessibilityService() {
                     val combined = ScenarioCodec.compose(existing + named.toString())
                     require(combined.length <= 48000) { "Test cases exceed the 48 KB limit." }
                     draftStore.saveForPackage(current.copy(scenarioJson = combined))
-                    "Test case created successfully. Add an assertion before publishing."
+                    "Test case created successfully."
                 }.getOrElse { "Test case not created: " + (it.message ?: "Unable to save") }
             }
             // Show the resulting scenario in My App after the user stops recording.

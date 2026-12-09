@@ -19,13 +19,14 @@ data class PublishedApp(
     val scenarioJson: String,
     val status: String,
     val iconPng: String = "",
-    val scenarioVersion: Long = 0L
+    val scenarioVersion: Long = 0L,
+    val appType: AppType = AppType.APPLICATION
 )
 
 internal fun PublishedApp.toDraft() = MyAppDraft(
     appName = name, packageName = packageName, description = description,
     googleGroupUrl = googleGroupUrl, optInUrl = optInUrl,
-    playStoreUrl = playStoreUrl, scenarioJson = scenarioJson
+    playStoreUrl = playStoreUrl, scenarioJson = scenarioJson, appType = appType
 )
 
 data class CatalogPage(val apps: List<PublishedApp>, val nextCursor: String?)
@@ -136,6 +137,7 @@ class CommunityRepository(private val account: SequmioAccount) {
                 "optInUrl" to draft.optInUrl,
                 "playStoreUrl" to draft.playStoreUrl,
                 "scenarioJson" to scenarioJson,
+                "appType" to draft.appType.name,
                 "scenarioVersion" to version,
                 "status" to "published",
                 "updatedAt" to Timestamp.now()
@@ -262,7 +264,8 @@ class CommunityRepository(private val account: SequmioAccount) {
             id, field("name"), field("description"), field("ownerUid"), field("ownerName"),
             field("googleGroupUrl"), field("optInUrl"), field("playStoreUrl"),
             field("scenarioJson"), field("status"), field("iconPng"),
-            (map["scenarioVersion"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L
+            (map["scenarioVersion"] as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L,
+            AppType.fromStored(field("appType"))
         )
     }
 }
