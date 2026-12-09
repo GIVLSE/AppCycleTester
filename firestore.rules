@@ -11,7 +11,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'packageName', 'name', 'description', 'ownerUid', 'ownerName',
           'googleGroupUrl', 'optInUrl', 'playStoreUrl', 'scenarioJson',
-          'status', 'updatedAt', 'scenarioVersion', 'iconPng'
+          'status', 'updatedAt', 'scenarioVersion', 'iconPng', 'appType'
         ])
         && data.keys().hasAll(['packageName', 'name', 'ownerUid', 'status',
           'googleGroupUrl', 'optInUrl', 'playStoreUrl', 'scenarioJson', 'scenarioVersion'])
@@ -30,6 +30,7 @@ service cloud.firestore {
         && data.scenarioJson.size() > 40 && data.scenarioJson.size() <= 48000
         && data.scenarioVersion is int && data.scenarioVersion >= 1
         && data.status in ['draft', 'published', 'archived']
+        && (!('appType' in data) || data.appType in ['APPLICATION', 'GAME'])
         && data.updatedAt is timestamp
         && (!('iconPng' in data) ||
           (data.iconPng is string && data.iconPng.size() > 0 && data.iconPng.size() <= 65536));
@@ -191,7 +192,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/apps/$(resource.data.packageName))
             .data.ownerUid == request.auth.uid);
       allow delete: if owner(resource.data.userUid);
-      allow update: if false;
+      // Only the tester can change their optional roster name. The membership,
+      // timestamp, confirmed state and all other fields stay immutable.
+      allow update: if owner(resource.data.userUid)
+        && resource.data.selfConfirmed == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['testerDisplayName'])
+        && (!('testerDisplayName' in request.resource.data) ||
+          (request.resource.data.testerDisplayName is string
+            && request.resource.data.testerDisplayName.size() > 0
+            && request.resource.data.testerDisplayName.size() <= 120
+            && request.resource.data.testerDisplayName ==
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName));
     }
 
     function discussionApp(appId) {

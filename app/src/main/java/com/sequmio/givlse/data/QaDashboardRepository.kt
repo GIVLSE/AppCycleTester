@@ -44,12 +44,17 @@ data class QaDashboardData(val runs: List<QaRun>, val digests: List<QaDigest>,
  * Owner-only queries. Uses an equality filter already covered by Firestore
  * security rules; never downloads another developer's private test results.
  */
-internal data class QaRosterEntry(val testerUid: String, val apps: List<PublishedApp>, val joinedAt: Long)
-internal data class QaRoster(val entries: List<QaRosterEntry>, val nextCursor: DocumentSnapshot?)
+internal data class QaRosterEntry(val testerUid: String, val apps: List<PublishedApp>, val joinedAt: Long,
+    val displayName: String = "")
+internal data class QaRosterMemberships(val joined: Set<String>, val verified: Boolean)
+internal data class QaRoster(val entries: List<QaRosterEntry>, val nextCursor: DocumentSnapshot?,
+    val memberships: QaRosterMemberships = QaRosterMemberships(emptySet(), false))
 internal object QaRosterPolicy {
     fun externalIds(owner: String, ids: List<String>): List<String> =
         ids.filter { it.isNotBlank() && it != owner }.distinct()
     fun externalCount(total: Long, self: Long): Long = (total - self).coerceAtLeast(0L)
+    fun displayName(shared: String?, publicOwnerName: String?, position: Int): String =
+        shared?.takeIf { it.isNotBlank() } ?: publicOwnerName?.takeIf { it.isNotBlank() } ?: "QA tester " + position
 }
 
 class QaDashboardRepository(private val account: SequmioAccount) {
@@ -72,10 +77,17 @@ class QaDashboardRepository(private val account: SequmioAccount) {
         val apps = CommunityRepository(account).publishedByOwners(ids).groupBy { it.ownerUid }
         require(account.profile?.uid == uid) { "Account changed" }
         val entries = ids.map { id ->
-            QaRosterEntry(id, apps[id].orEmpty(), memberships[id].orEmpty()
-                .mapNotNull { it.getTimestamp("joinedAt")?.toDate()?.time }.minOrNull() ?: 0L)
+            val rows = memberships[id].orEmpty()
+            QaRosterEntry(id, apps[id].orEmpty(), rows
+                .mapNotNull { it.getTimestamp("joinedAt")?.toDate()?.time }.minOrNull() ?: 0L,
+                rows.mapNotNull { it.getString("testerDisplayName")?.takeIf { name -> name.isNotBlank() } }.firstOrNull().orEmpty())
         }
-        return QaRoster(previous?.entries.orEmpty() + entries, page.lastOrNull()?.takeIf { docs.size > 50 })
+        val ownMemberships = previous?.memberships ?: try {
+            QaRosterMemberships(CommunityRepository(account).joined().filter { it.selfConfirmed }.map { it.packageName }.toSet(), true)
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { QaRosterMemberships(emptySet(), false) }
+        require(account.profile?.uid == uid) { "Account changed" }
+        return QaRoster(previous?.entries.orEmpty() + entries, page.lastOrNull()?.takeIf { docs.size > 50 }, ownMemberships)
     }
     /** Count confirmed external accounts; subtract any legacy self-membership. */
     suspend fun joinedCount(appId: String, force: Boolean = false): Long {

@@ -59,6 +59,7 @@ import com.sequmio.givlse.runner.RecorderRuntime
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sequmio.givlse.data.PlanCaseUpdates
 import com.sequmio.givlse.data.OwnerPlanSync
@@ -254,6 +255,19 @@ internal fun SequmioApp(
     }
     var recorderNotice by remember(ownerUid) { mutableStateOf("") }
     var recordingFinishedGuide by remember(ownerUid) { mutableStateOf(false) }
+    val qaNamePrefs = remember { com.sequmio.givlse.data.QaNameSharing(context) }
+    var qaNameDecision by remember(ownerUid) { mutableStateOf(ownerUid?.let(qaNamePrefs::decision)) }
+    val nameScope = rememberCoroutineScope()
+    fun saveNameDecision(share: Boolean) {
+        val uid = ownerUid ?: return
+        qaNamePrefs.set(uid, share)
+        qaNameDecision = share
+        nameScope.launch {
+            try { CommunityRepository(account).setRosterNameSharing(uid, share) }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { android.util.Log.w("SequmioSync", "QA name sync will retry on next membership refresh") }
+        }
+    }
     var selectedScenarioIndex by remember(ownerUid) { mutableIntStateOf(0) }
     val recorder by RecorderRuntime.state.collectAsState()
     LaunchedEffect(recorder) {
@@ -867,6 +881,8 @@ internal fun SequmioApp(
                 Page.SETTINGS -> SequmioSettings(
                     account = account,
                     reportConsentRevision = reportConsentRevision,
+                    qaNameSharing = qaNameDecision == true,
+                    onQaNameSharing = { saveNameDecision(it) },
                     onBack = { page = settingsReturnPage },
                     onPermissions = { openPermissions(Page.SETTINGS) },
                     onSupport = { page = Page.SUPPORT },
@@ -918,6 +934,15 @@ internal fun SequmioApp(
                 onSelect = { index -> page = mainTabs[index] }
             )
         }
+    }
+    if (ownerUid != null && joinedPublished.orEmpty().isNotEmpty() && qaNameDecision == null &&
+        page == Page.RUNNER && !active && !startRequested && !recorder.recording &&
+        reportConsentFor == null && completion == null && pendingReview == null && store.onboardingFinished()) {
+        AlertDialog(onDismissRequest = { saveNameDecision(false) },
+            title = { Text("Share your QA name?") },
+            text = { Text("Let developers of apps you join see your Google display name in Joined QA. Your email and private profile stay private. You can change this in Settings.") },
+            confirmButton = { SeqDialogButton(onClick = { saveNameDecision(true) }) { Text("Share name") } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { saveNameDecision(false) }) { Text("Keep anonymous") } })
     }
     if (recordingFinishedGuide && page == Page.SCENARIO_EDITOR) AlertDialog(
         onDismissRequest = { recordingFinishedGuide = false },

@@ -269,6 +269,7 @@ class SequmioAccount(context: Context) {
             com.sequmio.givlse.data.QaProgressStore(appContext).clear(uid)
             com.sequmio.givlse.data.EvidenceStore(appContext).clear(uid)
             com.sequmio.givlse.data.QaReminderScheduler.reconcile(appContext)
+            com.sequmio.givlse.data.QaNameSharing(appContext).clear(uid)
             profile = null
             CloudUploadPrefs(appContext).enabled = false
             status = "Cloud account and owned data deleted."

@@ -247,7 +247,9 @@ internal fun SequmioSettings(
     onSupport: () -> Unit,
     onAbout: () -> Unit,
     onGettingStarted: () -> Unit,
-    reportConsentRevision: Int = 0
+    reportConsentRevision: Int = 0,
+    qaNameSharing: Boolean = false,
+    onQaNameSharing: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -374,6 +376,12 @@ internal fun SequmioSettings(
                     Switch(checked = shareResults && canShare, enabled = canShare,
                         onCheckedChange = { changeSharing(it) })
                 })
+            SettingsRowDivider()
+            SettingsMenuRow(Icons.Outlined.Person, "Share QA display name",
+                "Visible to developers of joined apps, not your email",
+                onClick = { if (canShare) onQaNameSharing(!qaNameSharing) },
+                trailing = { Switch(checked = qaNameSharing && canShare, enabled = canShare,
+                    onCheckedChange = onQaNameSharing) })
             SettingsRowDivider()
             SettingsMenuRow(Icons.Outlined.Layers, "Floating Test Indicator",
                 "Movable test mode and progress during runs",

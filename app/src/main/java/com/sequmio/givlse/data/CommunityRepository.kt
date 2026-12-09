@@ -195,16 +195,47 @@ class CommunityRepository(private val account: SequmioAccount) {
         val uid = requiredUid()
         if (!force) CloudReadCache.get<List<JoinedTest>>(uid, "memberships")?.let { return it }
         val token = CloudReadCache.token()
-        val result = db().collection("memberships")
-            .whereEqualTo("userUid", uid).get(Source.SERVER).await()
-            .documents.mapNotNull { document ->
+        val docs = db().collection("memberships")
+            .whereEqualTo("userUid", uid).get(Source.SERVER).await().documents
+        val result = docs.mapNotNull { document ->
                 val packageName = document.getString("packageName") ?: return@mapNotNull null
                 val time = document.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
                 JoinedTest(packageName, time, document.getBoolean("selfConfirmed") == true)
             }
         require(uid == requiredUid()) { "Account changed" }
         CloudReadCache.put(uid, "memberships", result, token)
+        // Use the existing membership snapshot: no new reads or periodic listener.
+        // A missing name must never prevent an otherwise valid plan from syncing.
+        try { syncRosterNames(uid, docs) }
+        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { android.util.Log.w("SequmioSync", "QA name sync unavailable") }
+        require(uid == requiredUid()) { "Account changed" }
         return result
+    }
+
+    /** Only the signed-in tester can edit their own membership display names. */
+    internal suspend fun setRosterNameSharing(uid: String, share: Boolean) {
+        require(requiredUid() == uid) { "Account changed" }
+        QaNameSharing(account.evidenceContext()).set(uid, share)
+        val docs = db().collection("memberships").whereEqualTo("userUid", uid).get(Source.SERVER).await().documents
+        syncRosterNames(uid, docs)
+        CloudReadCache.invalidate(uid)
+    }
+
+    private suspend fun syncRosterNames(uid: String, docs: List<com.google.firebase.firestore.DocumentSnapshot>) {
+        require(requiredUid() == uid) { "Account changed" }
+        val decision = QaNameSharing(account.evidenceContext()).decision(uid) ?: return
+        val desired = if (decision) account.profile?.name.orEmpty().takeIf { it.isNotBlank() && it.length <= 120 } else null
+        val changed = docs.filter { it.getString("userUid") == uid && it.getBoolean("selfConfirmed") == true &&
+            (if (desired == null) it.contains("testerDisplayName") else it.getString("testerDisplayName") != desired) }
+        // Bound batched rule lookups: every name is checked against the owner's profile.
+        for (chunk in changed.chunked(10)) {
+            require(requiredUid() == uid && QaNameSharing(account.evidenceContext()).decision(uid) == decision) { "Account or sharing preference changed" }
+            val batch = db().batch()
+            for (doc in chunk) batch.update(doc.reference, "testerDisplayName",
+                desired ?: com.google.firebase.firestore.FieldValue.delete())
+            batch.commit().await()
+        }
     }
 
     /** Authoritative account snapshot, independent of the 50-entry discovery catalog.
@@ -241,6 +272,12 @@ class CommunityRepository(private val account: SequmioAccount) {
                 "joinedAt" to Timestamp.now()
             )).await()
         CloudReadCache.invalidate(uid)
+        // The base join works with both old and new rules; name sync is optional.
+        if (QaNameSharing(account.evidenceContext()).decision(uid) == true) {
+            try { joined(force = true) }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { android.util.Log.w("SequmioSync", "QA name sync unavailable") }
+        }
     }
 
     internal suspend fun publishedByOwners(owners: Collection<String>): List<PublishedApp> {
