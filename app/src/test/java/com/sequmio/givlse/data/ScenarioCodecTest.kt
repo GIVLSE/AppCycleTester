@@ -85,6 +85,18 @@ class ScenarioCodecTest {
         assertEquals("IF_NOT_EXISTS", spec.steps[0].action)
     }
 
+    @Test fun legacyCaseMigrationRetainsRevisionAndAllocatesDistinctIds() {
+        val old = scenario(click(), assertion())
+        val migrated = ScenarioCodec.assignCaseIds(old)
+        val spec = ScenarioCodec.parse(migrated, pkg)
+        assertEquals(ScenarioCodec.legacyCaseId("SMOKE", "QA"), spec.caseId)
+        assertEquals(1, spec.version)
+        assertEquals(migrated, ScenarioCodec.assignCaseIds(migrated))
+        val duplicate = ScenarioCodec.assignCaseIds(ScenarioCodec.compose(listOf(old, old)))
+        val cases = ScenarioCodec.parseAll(duplicate, pkg)
+        assertEquals(2, cases.map { it.caseId }.distinct().size)
+        assertFalse(cases.any { it.caseId.startsWith("legacy-") })
+    }
     @Test fun acceptsDeterministicClick() {
         val spec = ScenarioCodec.parse(scenario(click(), assertion()), pkg)
         assertEquals(pkg, spec.packageName)

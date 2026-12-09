@@ -59,13 +59,13 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     var build by remember(appId, uid) { mutableStateOf("All builds") }
     var suite by remember(appId, uid) { mutableStateOf("All suites") }
     var caseFilter by remember(appId, uid) { mutableStateOf<QaCaseKey?>(null) }
+    var caseIdentityFilter by remember(appId, uid) { mutableStateOf<String?>(null) }
     var deviceFilter by remember(appId, uid) { mutableStateOf<String?>(null) }
     var failureFilter by remember(appId, uid) { mutableStateOf<QaFailureKey?>(null) }
     var statusFilter by remember(appId, uid) { mutableStateOf("All") }
     var search by remember(appId, uid) { mutableStateOf("") }
     var selectedReportId by remember(appId, uid) { mutableStateOf<String?>(null) }
     var selectedCase by remember(appId, uid) { mutableStateOf<QaCaseKey?>(null) }
-    var expandedCase by remember(appId, uid) { mutableStateOf<String?>(null) }
     var includeOwner by remember(appId, uid) { mutableStateOf(false) }
     var reportLimit by remember(appId, uid) { mutableIntStateOf(20) }
     val ctx = LocalContext.current
@@ -115,9 +115,10 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
         cohort.filter { (build == "All builds" || QaAnalytics.build(it) == build) &&
             (suite == "All suites" || it.suite == suite) }
     }
-    val reportRows = remember(rows, caseFilter, deviceFilter, failureFilter, search) {
+    val reportRows = remember(rows, caseFilter, caseIdentityFilter, deviceFilter, failureFilter, search) {
         rows.filter { r ->
             (caseFilter == null || caseFilter?.let { QaAnalytics.sameRevision(QaAnalytics.caseKey(r), it) } == true) &&
+            (caseIdentityFilter == null || QaAnalytics.caseKey(r).identity == caseIdentityFilter) &&
             (deviceFilter == null || QaAnalytics.device(r) == deviceFilter) &&
             (failureFilter == null || failureFilter?.let { QaAnalytics.sameRevision(QaAnalytics.caseKey(r), it.test) } == true &&
                 r.steps.any { it.step == failureFilter?.step && it.action == failureFilter?.action && it.status == "FAIL" }) &&
@@ -135,9 +136,9 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
     }
     val selected = matchingReports.firstOrNull { it.id == selectedReportId }
     val detail = selectedCase
-    fun resetDetails() { selectedReportId = null; selectedCase = null; expandedCase = null; reportLimit = 20 }
-    fun openReports(key: QaCaseKey? = null, device: String? = null, failure: QaFailureKey? = null, status: String = "All") {
-        caseFilter = key; deviceFilter = device; failureFilter = failure
+    fun resetDetails() { selectedReportId = null; selectedCase = null; reportLimit = 20 }
+    fun openReports(key: QaCaseKey? = null, device: String? = null, failure: QaFailureKey? = null, status: String = "All", identity: String? = null) {
+        caseFilter = key; caseIdentityFilter = identity; deviceFilter = device; failureFilter = failure
         statusFilter = status; search = ""; resetDetails(); tab = DashboardTab.Reports
     }
     fun chooseTab(next: DashboardTab) {
@@ -197,7 +198,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 val periods = linkedMapOf("Today" to 1, "7 days" to 7, "30 days" to 30, "All time" to 0)
                 QaMenu(periods.entries.first { it.value == days }.key, periods.keys.toList(), Modifier.weight(1f)) { value ->
                     days = periods.getValue(value)
-                    resetDetails(); build = "All builds"; suite = "All suites"; caseFilter = null; deviceFilter = null; failureFilter = null
+                    resetDetails(); build = "All builds"; suite = "All suites"; caseFilter = null; caseIdentityFilter = null; deviceFilter = null; failureFilter = null
                 }
                 val filterCount = listOf(build != "All builds", suite != "All suites", includeOwner).count { it }
                 SeqGlassButton("Filters" + if (filterCount > 0) " ($filterCount)" else "", SeqColors.Primary,
@@ -280,7 +281,7 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                             Text("#${step.step} " + qaAction(step.action), Modifier.weight(1f), fontWeight = FontWeight.Medium)
                             SeqChip(qaStatus(step.status), qaColor(step.status))
                         }
-                        Text("Expected", color = SeqColors.Muted, fontSize = 11.sp)
+                        Text("Expected (action type)", color = SeqColors.Muted, fontSize = 11.sp)
                         Text(StepOutcome.expected(step.action), fontSize = 12.sp)
                         Text("Actual", color = SeqColors.Muted, fontSize = 11.sp)
                         Text(step.detail.ifBlank { qaStatus(step.status) }, fontSize = 13.sp)
@@ -342,19 +343,25 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                     if (groups.isEmpty()) item { Text("No matching test cases.", color = SeqColors.Muted) }
                     items(groups, key = { it.identity }) { group ->
                         val choice = revisions[group.identity]
+                        val allRevisions = choice == "__all__"
                         val key = group.revisions.firstOrNull { it.version == choice } ?: group.published ?: group.revisions.first()
-                        val values = rows.filter { QaAnalytics.sameRevision(QaAnalytics.caseKey(it), key) }
-                        val failed = QaAnalytics.failures(values).firstOrNull()
-                        val failedStep = failed?.second?.flatMap { it.steps }?.firstOrNull {
-                            it.status == "FAIL" && it.step == failed.first.step && it.action == failed.first.action
+                        val values = rows.filter {
+                            val runKey = QaAnalytics.caseKey(it)
+                            if (allRevisions) runKey.identity == group.identity else QaAnalytics.sameRevision(runKey, key)
+                        }
+                        val failed = if (allRevisions) null else QaAnalytics.failures(values).firstOrNull()
+                        val failedStep = failed?.let { (failure, matching) ->
+                            matching.flatMap { it.steps }.firstOrNull {
+                                it.status == "FAIL" && it.step == failure.step && it.action == failure.action
+                            }
                         }
                         QaPanel {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(group.title.ifBlank { "Unnamed case" }, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                    Text(key.suite + if (group.published == null) " · History" else "", color = SeqColors.Muted, fontSize = 11.sp)
+                                    Text((if (allRevisions) "All revisions" else key.suite) + if (group.published == null) " · History" else "", color = SeqColors.Muted, fontSize = 11.sp)
                                 }
-                                QaRevisionMenu(group, key) { revisions[group.identity] = it.version }
+                                QaRevisionMenu(group, key, allRevisions) { revisions[group.identity] = it }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 QaSmallMetric("Pass rate", qaRate(values), SeqColors.Teal, Modifier.weight(1f))
@@ -372,8 +379,10 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                             }
                             if (QaAnalytics.mixed(values)) Text("Mixed verdicts on matching configurations", color = QaOther, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SeqGlassButton("Details", SeqColors.Primary, onClick = { selectedCase = key }, modifier = Modifier.weight(1f))
-                                SeqGlassButton("View reports", SeqColors.Teal, onClick = { openReports(key) },
+                                if (!allRevisions) SeqGlassButton("Details", SeqColors.Primary, onClick = { selectedCase = key }, modifier = Modifier.weight(1f))
+                                SeqGlassButton("View reports", SeqColors.Teal, onClick = {
+                                    if (allRevisions) openReports(identity = group.identity) else openReports(key)
+                                },
                                     enabled = values.isNotEmpty(), modifier = Modifier.weight(1f))
                             }
                         }
@@ -421,13 +430,15 @@ internal fun SequmioQaDashboard(appId: String, account: SequmioAccount, onBack: 
                 }
             }
             DashboardTab.Reports -> {
-                if (caseFilter != null || deviceFilter != null || failureFilter != null) {
+                if (caseFilter != null || caseIdentityFilter != null || deviceFilter != null || failureFilter != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(listOfNotNull(caseFilter?.let { it.name + " · v" + it.version }, deviceFilter,
+                        Text(listOfNotNull(caseFilter?.let { it.name + " · v" + it.version },
+                            caseIdentityFilter?.let { id -> QaAnalytics.caseGroups(rows, data?.publishedCases.orEmpty())
+                                .firstOrNull { it.identity == id }?.title?.plus(" · All revisions") ?: "All case revisions" }, deviceFilter,
                             failureFilter?.let { "Step #${it.step}" }).joinToString(" · "),
                             Modifier.weight(1f), fontSize = 12.sp, color = SeqColors.Teal)
                         SeqIconAction(Icons.Outlined.Close, "Clear report filters", onClick = {
-                            caseFilter = null; deviceFilter = null; failureFilter = null; resetDetails()
+                            caseFilter = null; caseIdentityFilter = null; deviceFilter = null; failureFilter = null; resetDetails()
                         })
                     }
                 }
@@ -620,16 +631,17 @@ private fun QaRosterPage(repository: QaDashboardRepository, appId: String,
         }
     }
 }
-@Composable private fun QaRevisionMenu(group: QaCaseGroup, selected: QaCaseKey, onSelect: (QaCaseKey) -> Unit) {
+@Composable private fun QaRevisionMenu(group: QaCaseGroup, selected: QaCaseKey, allRevisions: Boolean, onSelect: (String) -> Unit) {
     var open by remember(group.identity) { mutableStateOf(false) }
     fun label(key: QaCaseKey) = "v" + key.version.ifBlank { "?" } +
         if (group.published?.version == key.version) " · Latest" else ""
     Box {
-        SeqGlassButton(label(selected) + " ▾", SeqColors.Primary, onClick = { open = true }, compact = true)
+        SeqGlassButton((if (allRevisions) "All revisions" else label(selected)) + " ▾", SeqColors.Primary, onClick = { open = true }, compact = true)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             group.revisions.forEach { key ->
-                DropdownMenuItem(text = { Text(label(key)) }, onClick = { open = false; onSelect(key) })
+                DropdownMenuItem(text = { Text(label(key)) }, onClick = { open = false; onSelect(key.version) })
             }
+            DropdownMenuItem(text = { Text("All revisions") }, onClick = { open = false; onSelect("__all__") })
         }
     }
 }

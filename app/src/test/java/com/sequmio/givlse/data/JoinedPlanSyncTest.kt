@@ -66,6 +66,19 @@ class JoinedPlanSyncTest {
         assertNull(JoinedPlanSync.automaticIssue(next))
     }
 
+    @Test fun stableIdPreservesSelectionAcrossRename() {
+        val original = ScenarioCodec.assignCaseIds(app.scenarioJson)
+        val old = sync(published = listOf(app.copy(scenarioJson = original))).targets.single()
+            .copy(selectedCaseKeys = listOf("0:SMOKE:First"))
+        val changed = ScenarioCodec.split(original).mapIndexed { index, raw ->
+            if (index != 0) raw else JSONObject(raw).apply {
+                getJSONObject("meta").put("name", "Renamed").put("version", 2)
+            }.toString()
+        }
+        val next = sync(TestPlan(listOf(old)), published = listOf(app.copy(scenarioJson = ScenarioCodec.compose(changed)))).targets.single()
+        assertEquals(listOf("0:SMOKE:Renamed"), next.selectedCaseKeys)
+        assertNull(JoinedPlanSync.automaticIssue(next))
+    }
     @Test fun deletedSelectionRequiresReviewInsteadOfRunningDifferentCases() {
         val old = sync().targets.single().copy(selectedCaseKeys = listOf("1:SMOKE:Second"))
         val revised = app.copy(scenarioJson = scenario("First", 15))

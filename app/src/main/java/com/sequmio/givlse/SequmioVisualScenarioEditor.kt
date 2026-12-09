@@ -72,8 +72,13 @@ internal fun SequmioVisualScenarioEditor(
             }
         } else {
             ManualTestDurationDialog(spec.totalDurationSec / 60, spec.name, onCancel = onBack,
-                onConfirm = { minutes -> onSave(initial.copy(scenarioJson =
-                    ScenarioCodec.changeManualDuration(initial.scenarioJson, initial.packageName, minutes))) })
+                onConfirm = { minutes ->
+                    val revised = JSONObject(ScenarioCodec.changeManualDuration(initial.scenarioJson, initial.packageName, minutes))
+                    val meta = revised.optJSONObject("meta") ?: JSONObject()
+                    meta.put("case_id", spec.caseId.ifBlank { caseIdentity.ifBlank { ScenarioCodec.newCaseId() } })
+                    revised.put("meta", meta)
+                    onSave(initial.copy(scenarioJson = revised.toString()))
+                })
         }
         return
     }

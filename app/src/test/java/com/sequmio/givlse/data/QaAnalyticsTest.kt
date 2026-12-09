@@ -19,6 +19,24 @@ class QaAnalyticsTest {
         val rows = listOf(row("a","PASS"))
         assertEquals(1 to 2, QaAnalytics.coverage(rows, listOf(QaCaseKey("SMOKE","Case","1"),QaCaseKey("SMOKE","Case","2"))))
     }
+    @Test fun revisionsAreGroupedByStableIdentityAndDefaultToPublished() {
+        val id = ScenarioCodec.newCaseId()
+        val rows = listOf(row("a","PASS").copy(caseId = id), row("b","FAIL").copy(caseId = id, scenario = "Renamed", versions = "2"))
+        val published = QaCaseKey("SMOKE", "Renamed", "3", id)
+        val group = QaAnalytics.caseGroups(rows, listOf(published)).single()
+        assertEquals(listOf("3", "2", "1"), group.revisions.map { it.version })
+        assertEquals(published, group.published)
+        assertEquals("Renamed", group.title)
+        assertEquals(0 to 1, QaAnalytics.coverage(rows, listOf(published)))
+    }
+    @Test fun legacyReportsConnectToMigratedCaseButNotUnrelatedNewCase() {
+        val rows = listOf(row("a", "PASS"))
+        val migrated = QaCaseKey("FEATURE", "Renamed", "2", ScenarioCodec.legacyCaseId("SMOKE", "Case"))
+        assertEquals(1, QaAnalytics.caseGroups(rows, listOf(migrated)).size)
+        val unrelated = QaCaseKey("SMOKE", "Case", "1", ScenarioCodec.newCaseId())
+        assertEquals(2, QaAnalytics.caseGroups(rows, listOf(unrelated)).size)
+        assertEquals(0 to 1, QaAnalytics.coverage(rows, listOf(unrelated)))
+    }
     @Test fun groupedFailureCountsCasesNotRepeatedStepRows() {
         val step = QaStep(4,"ASSERT_EXISTS","FAIL",5L,"missing","Case")
         assertEquals(2, QaAnalytics.failures(listOf(row("a","FAIL",step=listOf(step,step)),row("b","FAIL",step=listOf(step)))).single().second.size)
