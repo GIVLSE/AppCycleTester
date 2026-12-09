@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Führt vom Nutzer gestartete App-Tests mithilfe der Android-Bedienungshilfen aus. Während der Tests kann der Dienst sichtbare Oberflächenelemente prüfen und konfigurierte Aktionen ausführen. Lies den vollständigen Hinweis in Sequmio.</string>
+</resources>

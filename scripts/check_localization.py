@@ -34,7 +34,7 @@ def load(folder):
     return result
 
 base = load("values")
-for folder in ("values-ru", "values-nb", "values-es", "values-pt-rBR"):
+for folder in ("values-ru", "values-nb", "values-es", "values-pt-rBR", "values-de"):
     localized = load(folder)
     assert localized.keys() == base.keys(), (folder, "missing", base.keys() - localized.keys(), "extra", localized.keys() - base.keys())
     for key, value in base.items():
@@ -42,4 +42,4 @@ for folder in ("values-ru", "values-nb", "values-es", "values-pt-rBR"):
 for path in root.rglob("*.kt"):
     for kind, name in re.findall(r"R\.(string|plurals)\.((?:ui_|loc_|extra_|final_|audit_)\w+)", path.read_text(encoding="utf-8")):
         assert name in base and base[name][0] == kind, (str(path), kind, name)
-print(f"PASS: {sum(k == 'string' for k, _ in base.values())} translated strings, {sum(k == 'plurals' for k, _ in base.values())} plurals, 5 locales; references and formats checked")
+print(f"PASS: {sum(k == 'string' for k, _ in base.values())} translated strings, {sum(k == 'plurals' for k, _ in base.values())} plurals, 6 locales; references and formats checked")
