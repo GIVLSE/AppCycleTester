@@ -21,7 +21,8 @@ data class ScenarioSpec(
     val suite: String = "SMOKE",
     val version: Int = 1,
     val regressionApproved: Boolean = false,
-    val gamePlayback: Boolean = false
+    val gamePlayback: Boolean = false,
+    val caseId: String = ""
 ) {
     val isManual: Boolean get() = steps.singleOrNull()?.action == ScenarioCodec.MANUAL_TEST
     val requiresTesterVerdict: Boolean get() = isManual || gamePlayback
@@ -51,6 +52,41 @@ object ScenarioCodec {
     fun assertionTimeoutMs(params: JSONObject): Long = params.optLong("timeout_ms", 5000L)
         .coerceIn(1000L, 30_000L)
 
+    fun newCaseId(): String = java.util.UUID.randomUUID().toString()
+
+    /** A deterministic bridge to old reports that contain only suite/name. */
+    fun legacyCaseId(suite: String, name: String): String =
+        "legacy-" + java.util.UUID.nameUUIDFromBytes((suite + "\u0000" + name).toByteArray(Charsets.UTF_8))
+
+    fun validCaseId(id: String): Boolean = id.matches(Regex("(legacy-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+
+    // Allocate IDs for existing cases only on explicit publish. Duplicate legacy
+    // labels cannot be attributed safely, so give each a distinct new identity.
+    fun assignCaseIds(raw: String): String {
+        val cases = split(raw)
+        if (cases.isEmpty()) return raw
+        val roots = cases.map { JSONObject(it) }
+        fun label(root: JSONObject): String {
+            val m = root.optJSONObject("meta") ?: JSONObject()
+            return legacyCaseId(m.optString("suite", "SMOKE").uppercase(), m.optString("name", "Smoke test").take(120))
+        }
+        val counts = roots.groupingBy(::label).eachCount()
+        val used = roots.mapNotNull { it.optJSONObject("meta")?.optString("case_id")?.takeIf(::validCaseId) }.toMutableSet()
+        var changed = false
+        roots.forEach { root ->
+            val meta = root.optJSONObject("meta") ?: JSONObject()
+            if (meta.optString("case_id").isBlank()) {
+                val legacy = label(root)
+                val id = if (counts[legacy] == 1 && legacy !in used) legacy else newCaseId()
+                used.add(id)
+                meta.put("case_id", id)
+                root.put("meta", meta)
+                changed = true
+            }
+        }
+        return if (changed) compose(roots.map { it.toString() }) else raw
+    }
+
     /** One JSON scenario or a bundle of independent smoke/regression/feature scenarios. */
     fun split(raw: String): List<String> {
         if (raw.isBlank()) return emptyList()
@@ -74,6 +110,8 @@ object ScenarioCodec {
         val scenarios = split(raw)
         require(scenarios.size in 1..12) { "Specify 1–12 test cases" }
         val parsed = scenarios.map { parse(it, expectedPackage) }
+        val explicitIds = parsed.map { it.caseId }.filter { it.isNotBlank() }
+        require(explicitIds.distinct().size == explicitIds.size) { "Duplicate case IDs" }
         require(parsed.sumOf { it.steps.size } <= 150) { "Too many combined test steps" }
         require(parsed.none { it.gamePlayback } || parsed.all { it.requiresTesterVerdict }) {
             "Game playback cannot be mixed with automatically verified application cases"
@@ -202,6 +240,8 @@ object ScenarioCodec {
         val version = meta.optInt("version", 1)
         require(suite in allowedSuites) { "Unsupported test suite" }
         require(version in 1..1000000) { "Scenario version must be positive" }
+        val caseId = meta.optString("case_id")
+        require(caseId.isBlank() || validCaseId(caseId)) { "Invalid case ID" }
         val approved = meta.optBoolean("regression_approved", false)
         require(!(manual || gamePlayback) || suite != "REGRESSION") { "Tester-reviewed cases cannot be approved as automated regression tests" }
         require(suite != "REGRESSION" || approved) {
@@ -209,7 +249,7 @@ object ScenarioCodec {
         }
         return ScenarioSpec(packageName, name, duration,
             execution.optBoolean("loop_steps", false), steps,
-            suite, version, approved, gamePlayback)
+            suite, version, approved, gamePlayback, caseId)
     }
 
     private fun validSelector(s: JSONObject?): Boolean =
@@ -229,7 +269,7 @@ object ScenarioCodec {
         require(minutes in 1..5) { "Choose 1–5 minutes" }
         val root = JSONObject()
             .put("schema_version", 1)
-            .put("meta", JSONObject().put("name", name.take(120)).put("suite", "FEATURE").put("version", 1))
+            .put("meta", JSONObject().put("name", name.take(120)).put("suite", "FEATURE").put("version", 1).put("case_id", newCaseId()))
             .put("target", JSONObject().put("package_name", packageName))
             .put("execution", JSONObject().put("total_duration_sec", minutes * 60).put("loop_steps", false))
             .put("steps", JSONArray().put(JSONObject().put("order", 1).put("action", MANUAL_TEST)))
@@ -251,7 +291,7 @@ object ScenarioCodec {
     fun starter(packageName: String): String {
         val data = JSONObject()
             .put("schema_version", 1)
-            .put("meta", JSONObject().put("name", "My first UI test")
+            .put("meta", JSONObject().put("name", "My first UI test").put("case_id", newCaseId())
                 .put("suite", "SMOKE").put("version", 1)
                 .put("regression_approved", false))
             .put("target", JSONObject().put("package_name", packageName))

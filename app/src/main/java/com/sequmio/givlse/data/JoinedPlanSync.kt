@@ -39,8 +39,10 @@ internal object JoinedPlanSync {
             val after = ScenarioCodec.parseAll(fresh.scenarioJson.orEmpty(), fresh.packageName)
             val keys = selected.map { key ->
                 val previous = before.withIndex().single { ScenarioCodec.caseKey(it.index, it.value) == key }.value
-                require(before.count { it.name == previous.name && it.suite == previous.suite } == 1)
-                val next = after.withIndex().single { it.value.name == previous.name && it.value.suite == previous.suite }
+                val identity = previous.caseId.ifBlank { ScenarioCodec.legacyCaseId(previous.suite, previous.name) }
+                fun identityOf(spec: ScenarioSpec) = spec.caseId.ifBlank { ScenarioCodec.legacyCaseId(spec.suite, spec.name) }
+                require(before.count { identityOf(it) == identity } == 1)
+                val next = after.withIndex().single { identityOf(it.value) == identity }
                 ScenarioCodec.caseKey(next.index, next.value)
             }
             keys.distinct()

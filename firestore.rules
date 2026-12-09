@@ -105,7 +105,7 @@ service cloud.firestore {
           'startedAt', 'endedAt', 'elapsedSeconds', 'foregroundSeconds',
           'launches', 'retries', 'scenarioName', 'suite', 'scenarioVersions',
           'appVersion', 'appVersionCode', 'deviceManufacturer', 'deviceModel',
-          'androidApi', 'stepResults'
+          'androidApi', 'stepResults', 'caseId'
         ])
         && data.keys().hasAll(['ownerUid','testerUid','appId','runId','status',
           'startedAt','endedAt','stepResults'])
@@ -114,6 +114,8 @@ service cloud.firestore {
         && data.status in ['PASS','FAIL','STOPPED','INTERRUPTED','INCOMPLETE']
         && data.sessionStatus is string
         && data.stepResults is list && data.stepResults.size() <= 150
+        && (!('caseId' in data) || (data.caseId is string
+          && data.caseId.matches('(legacy-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')))
         && data.startedAt is timestamp && data.endedAt is timestamp
         && data.androidApi is int && data.androidApi >= 26
         && data.appVersion is string && data.appVersion.size() <= 80

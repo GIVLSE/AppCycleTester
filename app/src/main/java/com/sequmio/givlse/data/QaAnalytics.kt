@@ -5,7 +5,12 @@ import java.time.ZoneOffset
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class QaCaseKey(val suite: String, val name: String, val version: String)
+data class QaCaseKey(val suite: String, val name: String, val version: String, val caseId: String = "") {
+    val identity: String get() = caseId.takeIf(ScenarioCodec::validCaseId)
+        ?: ScenarioCodec.legacyCaseId(suite, name)
+}
+internal data class QaCaseGroup(val identity: String, val title: String, val suite: String,
+    val revisions: List<QaCaseKey>, val published: QaCaseKey?)
 internal data class QaFailureKey(val test: QaCaseKey, val step: Int, val action: String)
 internal data class QaSession(val key: Pair<String,String>, val rows: List<QaRun>) {
     val endedAt get() = rows.maxOf { it.endedAt }
@@ -16,7 +21,18 @@ internal data class QaSession(val key: Pair<String,String>, val rows: List<QaRun
     }
 }
 internal object QaAnalytics {
-    fun caseKey(run: QaRun) = QaCaseKey(run.suite, run.scenario, run.versions)
+    fun caseKey(run: QaRun) = QaCaseKey(run.suite, run.scenario, run.versions, run.caseId)
+    fun sameRevision(a: QaCaseKey, b: QaCaseKey) = a.identity == b.identity && a.version == b.version
+    fun caseGroups(rows: List<QaRun>, published: List<QaCaseKey>): List<QaCaseGroup> {
+        val keys = published + rows.map(::caseKey)
+        return keys.groupBy { it.identity }.map { (id, entries) ->
+            val current = published.firstOrNull { it.identity == id }
+            val revisions = entries.distinctBy { it.version }.sortedWith(
+                compareByDescending<QaCaseKey> { it.version.toIntOrNull() ?: -1 }.thenByDescending { it.version })
+            val title = current ?: revisions.first()
+            QaCaseGroup(id, title.name, title.suite, revisions, current)
+        }.sortedWith(compareBy<QaCaseGroup> { it.published == null }.thenBy { it.title.lowercase() })
+    }
     fun build(run: QaRun) = if (run.buildCode > 0) "${run.build} (${run.buildCode})" else run.build
     fun device(run: QaRun) = run.model.ifBlank { "Unknown model" } + " · API " + run.androidApi
     fun sessions(rows: List<QaRun>) = rows.groupBy {
@@ -39,7 +55,7 @@ internal object QaAnalytics {
     }.toSortedMap()
     fun coverage(rows: List<QaRun>, published: List<QaCaseKey>?): Pair<Int,Int>? =
         published?.distinct()?.let { cases ->
-            cases.count { key -> rows.any { caseKey(it) == key } } to cases.size
+            cases.count { key -> rows.any { sameRevision(caseKey(it), key) } } to cases.size
         }
     // Same case/version, build and device configuration, not evidence of a root cause.
     fun mixed(rows: List<QaRun>): Boolean = rows.groupBy { Triple(caseKey(it), build(it), device(it)) }
@@ -50,7 +66,7 @@ internal object QaAnalytics {
                 .put("appId", r.appId).put("status", r.status).put("sessionStatus", r.sessionStatus)
                 .put("build", r.build).put("buildCode", r.buildCode).put("model", r.model)
                 .put("androidApi", r.androidApi).put("suite", r.suite).put("scenario", r.scenario)
-                .put("scenarioVersion", r.versions).put("startedAt", r.startedAt)
+                .put("scenarioVersion", r.versions).put("caseId", r.caseId).put("startedAt", r.startedAt)
                 .put("endedAt", r.endedAt).put("elapsedSeconds", r.elapsedSeconds)
                 .put("steps", JSONArray(r.steps.map { step ->
                     JSONObject().put("step", step.step).put("action", step.action)
@@ -64,10 +80,10 @@ internal object QaAnalytics {
             return "\"" + safe.replace("\"", "\"\"") + "\""
         }
         return buildString {
-            appendLine("report_id,run_id,tester_uid,app_id,case_status,session_status,build,build_code,model,android_api,suite,scenario,scenario_version,started_at,ended_at,elapsed_seconds,step,action,step_status,step_ms,message")
+            appendLine("report_id,run_id,tester_uid,app_id,case_status,session_status,build,build_code,model,android_api,suite,scenario,scenario_version,case_id,started_at,ended_at,elapsed_seconds,step,action,step_status,step_ms,message")
             rows.forEach { r ->
                 val prefix = listOf(r.id,r.runId,r.testerUid,r.appId,r.status,r.sessionStatus,r.build,
-                    r.buildCode,r.model,r.androidApi,r.suite,r.scenario,r.versions,r.startedAt,r.endedAt,r.elapsedSeconds)
+                    r.buildCode,r.model,r.androidApi,r.suite,r.scenario,r.versions,r.caseId,r.startedAt,r.endedAt,r.elapsedSeconds)
                 val steps: List<QaStep?> = r.steps.ifEmpty { listOf<QaStep>() }.map { it }
                     .ifEmpty { listOf(null) }
                 steps.forEach { step ->

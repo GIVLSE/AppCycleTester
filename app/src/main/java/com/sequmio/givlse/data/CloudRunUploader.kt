@@ -174,7 +174,10 @@ class RunUploadWorker(context: Context, params: WorkerParameters) :
                         "deviceModel" to Build.MODEL.take(100),
                         "androidApi" to Build.VERSION.SDK_INT,
                         "stepResults" to safeSteps
-                    )
+                    ).toMutableMap().apply {
+                        val caseId = scenario.optString("caseId")
+                        if (ScenarioCodec.validCaseId(caseId)) put("caseId", caseId)
+                    }
                     val upload = db.collection("testRuns")
                         .document(report.id + "_" + index + "_" + caseIndex)
                     // A read of a nonexistent report is denied by the current rules.

@@ -201,6 +201,7 @@ class RunReportStore(private val context: Context) {
                     }
                     arr.put(JSONObject()
                         .put("name", spec.name).put("suite", spec.suite).put("version", spec.version)
+                        .apply { if (spec.caseId.isNotBlank()) put("caseId", spec.caseId) }
                         .put("caseType", when {
                             spec.isManual -> "MANUAL"
                             spec.gamePlayback -> "GAME_PLAYBACK"

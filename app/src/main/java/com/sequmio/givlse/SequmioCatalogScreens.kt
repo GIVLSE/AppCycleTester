@@ -756,10 +756,13 @@ internal fun SequmioDeveloperApp(
                         busy = true
                         notice = ""
                         try {
-                            onSave(form)
-                            repo.savePublished(form, form.scenarioJson,
-                                AppIconCodec.capture(context, form.packageName))
-                            onPublished(form)
+                            val normalized = form.copy(scenarioJson = ScenarioCodec.assignCaseIds(form.scenarioJson))
+                            require(normalized.scenarioJson.length <= 48000) { "Test cases exceed the 48 KB limit" }
+                            onSave(normalized)
+                            repo.savePublished(normalized, normalized.scenarioJson,
+                                AppIconCodec.capture(context, normalized.packageName))
+                            onPublished(normalized)
+                            form = normalized
                             published = true
                             previewRefresh++
                             notice = "Published successfully. Your app is now in App List."

@@ -741,6 +741,7 @@ internal fun SequmioApp(
                         saveDraft(draft)
                         selectedScenarioIndex = index
                         page = Page.SCENARIO_EDITOR
+
                     },
                     onDashboard = { draft ->
                         saveDraft(draft)
@@ -825,6 +826,12 @@ internal fun SequmioApp(
                                 .getOrNull(selectedScenarioIndex)
                         }.getOrNull().orEmpty()
                     ),
+                    caseIdentity = remember(ownAppDraft.scenarioJson, selectedScenarioIndex) {
+                        runCatching {
+                            val all = ScenarioCodec.split(ScenarioCodec.assignCaseIds(ownAppDraft.scenarioJson))
+                            org.json.JSONObject(all[selectedScenarioIndex]).optJSONObject("meta")?.optString("case_id").orEmpty()
+                        }.getOrDefault("")
+                    },
                     onSave = { updated ->
                         saveEditedCase(updated)
                         page = Page.MY_APP

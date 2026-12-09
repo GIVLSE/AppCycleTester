@@ -320,6 +320,7 @@ class CycleAccessibilityService : AccessibilityService() {
                     require(existing.size < 12) { "Maximum 12 test cases reached." }
                     val named = org.json.JSONObject(json)
                     named.getJSONObject("meta").put("name", "Test Case " + (existing.size + 1))
+                        .put("case_id", ScenarioCodec.newCaseId())
                     val combined = ScenarioCodec.compose(existing + named.toString())
                     require(combined.length <= 48000) { "Test cases exceed the 48 KB limit." }
                     draftStore.saveForPackage(current.copy(scenarioJson = combined))

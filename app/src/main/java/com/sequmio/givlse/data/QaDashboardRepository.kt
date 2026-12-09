@@ -21,7 +21,7 @@ data class QaRun(
     val suite: String, val scenario: String, val versions: String,
     val endedAt: Long, val testerUid: String, val steps: List<QaStep>,
     val runId: String = "", val elapsedSeconds: Long = -1L, val buildCode: Long = 0L,
-    val sessionStatus: String = "", val startedAt: Long = 0L
+    val sessionStatus: String = "", val startedAt: Long = 0L, val caseId: String = ""
 )
 data class QaDigest(
     val day: String, val total: Int, val pass: Int, val fail: Int,
@@ -185,36 +185,29 @@ class QaDashboardRepository(private val account: SequmioAccount) {
                 steps,
                 doc.getString("runId").orEmpty(), doc.getLong("elapsedSeconds") ?: -1L,
                 doc.getLong("appVersionCode") ?: 0L, doc.getString("sessionStatus").orEmpty(),
-                doc.getTimestamp("startedAt")?.toDate()?.time ?: 0L
+                doc.getTimestamp("startedAt")?.toDate()?.time ?: 0L,
+                doc.getString("caseId").orEmpty()
             )
         }.sortedByDescending { it.endedAt }
         suspend fun <T> optional(block: suspend () -> T): T? = try { block() }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (_: Exception) { null }
-        val reports = if (previous != null) null else optional {
-            val daily = db.collection("dailyReports").whereEqualTo("ownerUid",uid)
-                .whereEqualTo("appId",appId)
-            val bounded = if (days == 0) daily else daily.whereGreaterThanOrEqualTo(
-                "dayUtc", today.minusDays(days.toLong()-1).toString())
-            bounded.orderBy("dayUtc", Query.Direction.DESCENDING).limit(31)
-                .get(Source.SERVER).await().documents
-        }
-        val digests = previous?.digests ?: parseDigests(reports.orEmpty().take(30))
-        val digestCursor = if (previous != null) previous.digestCursor else reports?.take(30)?.lastOrNull()
-            ?.takeIf { (reports?.size ?: 0) > 30 }
+        // Daily aggregates are fetched only when Advanced statistics is opened.
+        val digests = previous?.digests.orEmpty()
+        val digestCursor = previous?.digestCursor
         val joined = if (previous != null) previous.joined else optional { joinedCount(appId,force) }
         val publishedCases = if (previous != null) previous.publishedCases else optional {
             val app = CommunityRepository(account).myPublishedApp(appId)
             require(app != null && app.status == "published")
             ScenarioCodec.parseAll(app.scenarioJson, appId).map {
-                QaCaseKey(it.suite, it.name, it.version.toString())
+                QaCaseKey(it.suite, it.name, it.version.toString(), it.caseId)
             }
         }
         require(account.profile?.uid == uid) { "Account changed" }
         val result = QaDashboardData(
             (previous?.runs.orEmpty() + runs).distinctBy { it.id }.sortedByDescending { it.endedAt },
             digests, joined, publishedCases, page.size > 100,
-            runDocs.lastOrNull()?.takeIf { page.size > 100 }, previous?.digestsAvailable ?: (reports != null),
+            runDocs.lastOrNull()?.takeIf { page.size > 100 }, previous?.digestsAvailable ?: false,
             digestCursor,today.toString())
         if (previous == null) CloudReadCache.put(uid,key,result,token)
         return result
@@ -225,17 +218,19 @@ class QaDashboardRepository(private val account: SequmioAccount) {
         val db = requireNotNull(account.cloudStore()) { "Cloud backend unavailable" }
         val today = LocalDate.now(java.time.ZoneOffset.UTC)
         require(previous.windowDay == today.toString()) { "UTC day changed; refresh the dashboard" }
-        val cursor = requireNotNull(previous.digestCursor) { "No more daily summaries" }
+        val cursor = previous.digestCursor
+        require(!previous.digestsAvailable || cursor != null) { "No more daily summaries" }
         val daily = db.collection("dailyReports").whereEqualTo("ownerUid",uid)
             .whereEqualTo("appId",appId)
         val bounded = if (days == 0) daily else daily.whereGreaterThanOrEqualTo(
             "dayUtc",today.minusDays(days.toLong()-1).toString())
-        val page = bounded.orderBy("dayUtc",Query.Direction.DESCENDING).startAfter(cursor)
+        val ordered = bounded.orderBy("dayUtc",Query.Direction.DESCENDING)
+        val page = (if (cursor == null) ordered else ordered.startAfter(cursor))
             .limit(31).get(Source.SERVER).await().documents
         require(account.profile?.uid == uid) { "Account changed" }
         return previous.copy(
             digests=(previous.digests+parseDigests(page.take(30))).distinctBy { it.day }.sortedByDescending { it.day },
-            digestCursor=page.take(30).lastOrNull()?.takeIf { page.size>30 })
+            digestCursor=page.take(30).lastOrNull()?.takeIf { page.size>30 }, digestsAvailable=true)
     }
 
     private fun parseDigests(reports: List<DocumentSnapshot>): List<QaDigest> = reports.map { d ->

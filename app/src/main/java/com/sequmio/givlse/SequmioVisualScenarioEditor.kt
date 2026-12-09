@@ -54,6 +54,7 @@ private fun secondsToMs(text: String): Long = text.replace(',', '.').toDoubleOrN
 @Composable
 internal fun SequmioVisualScenarioEditor(
     initial: MyAppDraft,
+    caseIdentity: String = "",
     onSave: (MyAppDraft) -> Unit,
     onBack: () -> Unit,
     onPick: (Boolean, (PickedElement?) -> Unit) -> String?,
@@ -141,6 +142,8 @@ internal fun SequmioVisualScenarioEditor(
         val meta = updated.optJSONObject("meta") ?: JSONObject()
         val oldVersion = originalMeta.optInt("version", 1)
         val changed = updated.toString() != parsed.toString()
+        val id = originalMeta.optString("case_id").ifBlank { caseIdentity.ifBlank { ScenarioCodec.newCaseId() } }
+        meta.put("case_id", id)
         meta.put("version", if (changed) oldVersion + 1 else oldVersion)
         if (gameMode && meta.optString("suite") == "REGRESSION")
             meta.put("suite", "FEATURE").put("regression_approved", false)
