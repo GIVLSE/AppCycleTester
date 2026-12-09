@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Android सुलभता का उपयोग करके उपयोगकर्ता द्वारा शुरू किए गए ऐप टेस्ट चलाता है। टेस्ट के दौरान सेवा दिखने वाले इंटरफ़ेस एलिमेंट जाँच सकती है और कॉन्फ़िगर की गई कार्रवाइयाँ कर सकती है। पूरी जानकारी Sequmio में देखें।</string>
+</resources>
