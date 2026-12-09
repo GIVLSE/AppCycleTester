@@ -216,7 +216,7 @@ class CommunityRepository(private val account: SequmioAccount) {
     /** Only the signed-in tester can edit their own membership display names. */
     internal suspend fun setRosterNameSharing(uid: String, share: Boolean) {
         require(requiredUid() == uid) { "Account changed" }
-        QaNameSharing(account.evidenceContext()).set(uid, share)
+        if (QaNameSharing(account.evidenceContext()).decision(uid) != share) return
         val docs = db().collection("memberships").whereEqualTo("userUid", uid).get(Source.SERVER).await().documents
         syncRosterNames(uid, docs)
         CloudReadCache.invalidate(uid)

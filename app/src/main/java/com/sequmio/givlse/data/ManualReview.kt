@@ -34,6 +34,7 @@ internal object ManualReview {
         val rows = targets(report)
         for (i in 0 until rows.length()) {
             val target = rows.optJSONObject(i) ?: continue
+            if (target.optBoolean("pendingManualReview")) continue
             val cases = cases(target)
             // Never turn an incomplete playback into a functional PASS.
             // Only a wholly successful, tester-reviewed target is eligible for a verdict.
@@ -41,11 +42,26 @@ internal object ManualReview {
                 target.optInt("failures") == 0 && cases.length() > 0 &&
                 (0 until cases.length()).all { j -> cases.optJSONObject(j)?.let(::isReviewableCase) == true }
             if (!eligible) {
+                var unverifiedGame = false
                 for (j in 0 until cases.length()) {
                     val row = cases.optJSONObject(j) ?: continue
                     if (row.optString("caseType") == "GAME_PLAYBACK" && row.optString("status") == "PASS") {
-                        row.put("status", "BLOCKED").put("reason", "Playback completed without a functional verdict")
+                        val steps = row.optJSONArray("steps") ?: JSONArray()
+                        val confirmed = (0 until steps.length()).any {
+                            steps.optJSONObject(it)?.let { step ->
+                                step.optString("action") == "TESTER_VERDICT" && step.optString("status") == "PASS"
+                            } == true
+                        }
+                        if (!confirmed) {
+                            row.put("status", "BLOCKED").put("reason", "Playback completed without a functional verdict")
+                            unverifiedGame = true
+                        }
                     }
+                }
+                if (unverifiedGame) {
+                    target.put("outcome", ReportDetails.appOutcome(target).name)
+                    if (target.optString("outcome") != "FAILED")
+                        target.put("reason", "Playback completed without a functional verdict")
                 }
                 continue
             }

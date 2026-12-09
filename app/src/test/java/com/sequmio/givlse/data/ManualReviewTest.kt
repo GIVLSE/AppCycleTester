@@ -42,6 +42,38 @@ class ManualReviewTest {
         assertThrows(IllegalArgumentException::class.java) { ManualReview.apply(r, 0, false, "late") }
     }
 
+    private fun gameReport(): JSONObject = report().apply {
+        val target = getJSONArray("targets").getJSONObject(0)
+        val action = JSONObject().put("action", "CLICK").put("status", "PASS").put("durationMs", 120)
+        target.put("steps", JSONArray().put(JSONObject(action.toString())))
+        target.getJSONArray("scenarios").getJSONObject(0)
+            .put("caseType", "GAME_PLAYBACK").put("steps", JSONArray().put(action))
+    }
+
+    @Test fun gamePlaybackRequiresVerdictAndRetainsActionResult() {
+        val r = gameReport()
+        ManualReview.prepare(r)
+        ManualReview.prepare(r) // recovery of a terminal checkpoint is idempotent
+        assertEquals(1, ManualReview.pending(r).size)
+        val scenario = r.getJSONArray("targets").getJSONObject(0).getJSONArray("scenarios").getJSONObject(0)
+        assertEquals("PENDING_REVIEW", scenario.getString("status"))
+        ManualReview.apply(r, 0, false, "Game freezes")
+        assertEquals("FAIL", scenario.getString("status"))
+        val steps = scenario.getJSONArray("steps")
+        assertEquals("PASS", steps.getJSONObject(0).getString("status"))
+        assertEquals("TESTER_VERDICT", steps.getJSONObject(1).getString("action"))
+        assertEquals("FAIL", steps.getJSONObject(1).getString("status"))
+    }
+
+    @Test fun incompleteGameDoesNotPublishFunctionalPass() {
+        val r = gameReport()
+        val target = r.getJSONArray("targets").getJSONObject(0)
+        target.put("outcome", "FAILED")
+        ManualReview.prepare(r)
+        assertEquals("BLOCKED", target.getJSONArray("scenarios").getJSONObject(0).getString("status"))
+        assertTrue(ManualReview.pending(r).isEmpty())
+    }
+
     @Test fun noReviewForMixedOrUnsuccessfulExecution() {
         listOf(report(false), report(status = "BLOCKED")).forEach {
             ManualReview.prepare(it)

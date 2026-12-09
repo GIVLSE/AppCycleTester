@@ -901,10 +901,11 @@ class CycleAccessibilityService : AccessibilityService() {
                 } else {
                     handler.removeCallbacks(scenarioTimeout)
                     reports.scenarioEnded(index, "PASS", if (completed.isManual)
-                        "Manual foreground duration fulfilled; functionality not automatically verified" else "",
+                        "Manual foreground duration fulfilled; functionality not automatically verified" else if (completed.gamePlayback)
+                        "Game playback completed; tester verdict required" else "",
                         SystemClock.elapsedRealtime() - scenarioStartedAt)
                     scenarioCompletedCount++
-                    addEvent((if (completed.isManual) "Manual duration completed: " else "Scenario PASS: ") + completed.name + " v" + completed.version)
+                    addEvent((if (completed.isManual) "Manual duration completed: " else if (completed.gamePlayback) "Game playback completed: " else "Scenario PASS: ") + completed.name + " v" + completed.version)
                     scenarioPlayer?.stop()
                     scenarioPlayer = null
                     accumulateTime()

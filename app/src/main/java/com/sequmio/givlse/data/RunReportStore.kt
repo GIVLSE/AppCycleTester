@@ -92,7 +92,10 @@ class RunReportStore(private val context: Context) {
                 .put("endedAt", System.currentTimeMillis())
                 .put("reason", "Process or Accessibility service interrupted")
         }
-        if (json.optInt("schema") >= 3) ReportDetails.finalizeTargetOutcomes(json)
+        if (json.optInt("schema") >= 3) {
+            ReportDetails.finalizeTargetOutcomes(json)
+            ManualReview.prepare(json)
+        }
         if (!archive(json)) storageError = true
     }
 
