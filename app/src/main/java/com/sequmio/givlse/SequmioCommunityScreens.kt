@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -259,7 +260,7 @@ internal fun SequmioSettings(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = account.profile
-    val languageTag = AppLanguage.selected(context)
+    val languageTag = remember(context, LocalConfiguration.current) { AppLanguage.selected(context) }
     val systemLanguage = stringResource(R.string.ui_system_language)
     val languageBusy = stringResource(R.string.ui_language_busy)
     val uploadPrefs = remember { CloudUploadPrefs(context) }
@@ -504,7 +505,8 @@ internal fun SequmioSettings(
 internal fun SequmioLanguageSettings(canChangeLanguage: Boolean, onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val context = LocalContext.current
-    val languageTag = AppLanguage.selected(context)
+    // Observe locale configuration and update selection even if the effective locale is unchanged.
+    var languageTag by remember(context, LocalConfiguration.current) { mutableStateOf(AppLanguage.selected(context)) }
     val systemLanguage = stringResource(R.string.ui_system_language)
     val error = stringResource(R.string.ui_language_error)
     Column(
@@ -521,8 +523,11 @@ internal fun SequmioLanguageSettings(canChangeLanguage: Boolean, onBack: () -> U
                         role = androidx.compose.ui.semantics.Role.RadioButton,
                         onClick = {
                             val activity = context as? Activity
-                            if (activity == null || !AppLanguage.apply(activity, tag))
+                            if (activity == null || !AppLanguage.apply(activity, tag)) {
                                 android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                languageTag = tag
+                            }
                         }
                     ).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically

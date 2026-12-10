@@ -42,4 +42,11 @@ for folder in ("values-ru", "values-nb", "values-es", "values-pt-rBR", "values-d
 for path in root.rglob("*.kt"):
     for kind, name in re.findall(r"R\.(string|plurals)\.((?:ui_|loc_|extra_|final_|audit_)\w+)", path.read_text(encoding="utf-8")):
         assert name in base and base[name][0] == kind, (str(path), kind, name)
+# An in-app language selector must not depend on Play downloading language splits.
+gradle = (root.parent.parent / "build.gradle.kts").read_text(encoding="utf-8")
+assert re.search(r"\blanguage\s*\{\s*enableSplit\s*=\s*false\s*\}", gradle), "AAB language splitting must be disabled"
+manifest = ET.parse(root / "AndroidManifest.xml").getroot()
+android = "{http://schemas.android.com/apk/res/android}"
+activity = next(x for x in manifest.findall("application/activity") if x.get(android + "name") == ".MainActivity")
+assert {"locale", "layoutDirection"} <= set(activity.get(android + "configChanges", "").split("|")), "MainActivity must handle locale changes"
 print(f"PASS: {sum(k == 'string' for k, _ in base.values())} translated strings, {sum(k == 'plurals' for k, _ in base.values())} plurals, 12 locales; references and formats checked")

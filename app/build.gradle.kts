@@ -23,13 +23,17 @@ android {
         applicationId = "com.sequmio.givlse"
         minSdk = 26
         targetSdk = 36
-        versionCode = 56
+        versionCode = 57
         versionName = "1.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", androidString(cloudWebClientId))
         buildConfigField("String", "FIREBASE_API_KEY", androidString(cloudApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", androidString(cloudAppId))
         buildConfigField("String", "FIREBASE_PROJECT_ID", androidString(cloudProjectId))
+    }
+    // The in-app picker must work offline, including on Google Play split installs.
+    bundle {
+        language { enableSplit = false }
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
