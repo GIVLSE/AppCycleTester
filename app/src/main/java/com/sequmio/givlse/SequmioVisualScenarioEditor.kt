@@ -159,9 +159,7 @@ internal fun SequmioVisualScenarioEditor(
             meta.put("suite", "FEATURE").put("regression_approved", false)
         else if (chosenSuite != "REGRESSION") meta.put("regression_approved", false)
         updated.put("meta", meta)
-        val raw = updated.toString()
-        val spec = ScenarioCodec.parse(raw, initial.packageName)
-        require(!gameMode || spec.gamePlayback) { "Game playback requires a tester verdict" }
+        val raw = ScenarioCodec.prepareEditedCase(updated, initial.packageName, initial.appType)
         return initial.copy(scenarioJson = raw)
     }
     fun requestBack() {

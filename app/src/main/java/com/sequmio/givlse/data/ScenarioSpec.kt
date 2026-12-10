@@ -133,6 +133,28 @@ object ScenarioCodec {
         return selected
     }
 
+    /**
+     * The editor knows the listing type even when a recorded/legacy case lacks
+     * game_playback metadata. Stamp it at the save/run/validate boundary, then
+     * use the strict wire-format parser. Never infer a game from missing assertions.
+     */
+    internal fun prepareEditedCase(root: JSONObject, expectedPackage: String, appType: AppType): String {
+        val data = JSONObject(root.toString())
+        val meta = data.optJSONObject("meta") ?: JSONObject()
+        val steps = data.optJSONArray("steps")
+        val manual = steps?.length() == 1 &&
+            steps.optJSONObject(0)?.optString("action")?.uppercase() == MANUAL_TEST
+        if (appType == AppType.GAME && !manual) {
+            meta.put("game_playback", true)
+            if (meta.optString("suite").uppercase() == "REGRESSION")
+                meta.put("suite", "FEATURE").put("regression_approved", false)
+        } else {
+            meta.remove("game_playback")
+        }
+        data.put("meta", meta)
+        return data.toString().also { parse(it, expectedPackage) }
+    }
+
     fun parse(json: String, expectedPackage: String): ScenarioSpec {
         require(json.length in 50..48_000) { "Scenario JSON must be 50–48,000 characters" }
         val data = JSONObject(json)
