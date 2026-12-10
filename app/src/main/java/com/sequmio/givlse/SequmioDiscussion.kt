@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -169,17 +171,17 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
     SeqCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Community discussion", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { refresh++ }, enabled = !busy) { Icon(Icons.Outlined.Refresh, "Refresh discussion") }
-                IconButton(onClick = { manageBlocks = true }) { Icon(Icons.Outlined.Block, "Manage blocked users") }
+                Text(stringResource(R.string.loc_community_discussion), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { refresh++ }, enabled = !busy) { Icon(Icons.Outlined.Refresh, stringResource(R.string.loc_refresh_discussion)) }
+                IconButton(onClick = { manageBlocks = true }) { Icon(Icons.Outlined.Block, stringResource(R.string.loc_manage_blocks)) }
             }
-            Text("Share test observations and questions. Do not post personal information, credentials, or abusive content.",
+            Text(stringResource(R.string.loc_discussion_info),
                 color = SeqColors.Muted, fontSize = 12.sp)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
             if (actionError.isNotBlank()) Text(actionError, color = SeqColors.Error, fontSize = 12.sp)
             val visible = entries.filter { it.author !in blocked }
-            if (!loading && visible.isEmpty() && error.isBlank()) Text("No comments yet.", color = SeqColors.Muted)
+            if (!loading && visible.isEmpty() && error.isBlank()) Text(stringResource(R.string.loc_no_comments), color = SeqColors.Muted)
             visible.forEach { c ->
                 key(c.id) {
                     HorizontalDivider()
@@ -188,17 +190,17 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                         Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            if (c.author == app.ownerUid) Text("Developer", color = SeqColors.Teal, fontSize = 11.sp)
+                            if (c.author == app.ownerUid) Text(stringResource(R.string.loc_developer), color = SeqColors.Teal, fontSize = 11.sp)
                         }
                         var menu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Outlined.MoreVert, "Comment actions") }
+                        IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.loc_comment_actions)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (c.author == uid || app.ownerUid == uid)
-                                DropdownMenuItem(text = { Text("Delete comment") }, onClick = { menu = false; remove = c })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.loc_delete_comment)) }, onClick = { menu = false; remove = c })
                             if (c.author != uid) {
-                                DropdownMenuItem(text = { Text("Report comment") }, onClick = { menu = false; reason = ""; report = c to "comment" })
-                                DropdownMenuItem(text = { Text("Report user") }, onClick = { menu = false; reason = ""; report = c to "user" })
-                                DropdownMenuItem(text = { Text("Block user") }, onClick = {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.loc_report_comment)) }, onClick = { menu = false; reason = ""; report = c to "comment" })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.loc_report_user)) }, onClick = { menu = false; reason = ""; report = c to "user" })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.loc_block_user)) }, onClick = {
                                     menu = false
                                     perform { blocks.document(c.author).set(mapOf("createdAt" to FieldValue.serverTimestamp())).await(); blocked = blocked + c.author }
                                 })
@@ -211,19 +213,19 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                             color = SeqColors.Muted, fontSize = 11.sp)
                     }
                     Text(c.body, fontSize = 14.sp)
-                    TextButton(onClick = { reply = c }, enabled = !busy) { Text("Reply") }
+                    TextButton(onClick = { reply = c }, enabled = !busy) { Text(stringResource(R.string.loc_reply)) }
                 }
             }
             reply?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Replying to " + r.name, color = SeqColors.Muted, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { reply = null }) { Icon(Icons.Outlined.Close, "Cancel reply") }
+                    IconButton(onClick = { reply = null }) { Icon(Icons.Outlined.Close, stringResource(R.string.loc_cancel_reply)) }
                 }
             }
             OutlinedTextField(value = draft, onValueChange = { if (it.length <= 1000) draft = it },
-                label = { Text("Write a comment") }, modifier = Modifier.fillMaxWidth(), maxLines = 4,
+                label = { Text(stringResource(R.string.loc_write_comment)) }, modifier = Modifier.fillMaxWidth(), maxLines = 4,
                 supportingText = { Text(draft.length.toString() + "/1000") }, enabled = !busy)
-            SeqPrimaryButton(if (busy) "Please wait..." else "Post comment",
+            SeqPrimaryButton(if (busy) stringResource(R.string.loc_please_wait) else stringResource(R.string.loc_post_comment),
                 enabled = !busy && draft.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     if (!prefs.getBoolean(uid, false)) terms = true
@@ -231,24 +233,24 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                 })
         }
     }
-    if (terms) AlertDialog(onDismissRequest = { terms = false }, title = { Text("Community rules") },
-        text = { Text("By posting you agree to respectful, test-related discussion. Harassment, hate, threats, spam, sexual content and personal information are prohibited. Your Google name and profile photo may appear to participants. Report violations; developers can remove comments and Sequmio can moderate accounts.") },
+    if (terms) AlertDialog(onDismissRequest = { terms = false }, title = { Text(stringResource(R.string.loc_community_rules)) },
+        text = { Text(stringResource(R.string.loc_community_rules_text)) },
         confirmButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 SeqDialogButton(secondary = true, onClick = { terms = false },
-                    modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ui_cancel)) }
                 SeqDialogButton(onClick = {
                     prefs.edit().putBoolean(uid, true).apply()
                     terms = false
                     postComment()
-                }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Agree") }
+                }, modifier = Modifier.weight(1f), enabled = !busy) { Text(stringResource(R.string.loc_agree)) }
             }
         })
     report?.let { (c, kind) ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text("Report " + kind) },
             text = { OutlinedTextField(value = reason, onValueChange = { if (it.length <= 500) reason = it },
-                label = { Text("Reason") }) },
+                label = { Text(stringResource(R.string.loc_reason)) }) },
             confirmButton = { SeqDialogButton(enabled = reason.isNotBlank() && !busy, onClick = {
                 val why = reason.trim()
                 report = null
@@ -258,22 +260,22 @@ internal fun SequmioDiscussion(account: SequmioAccount, app: PublishedApp) {
                         "reason" to why, "createdAt" to FieldValue.serverTimestamp())).await()
                     android.widget.Toast.makeText(context, "Report submitted", android.widget.Toast.LENGTH_SHORT).show()
                 }
-            }) { Text("Submit") } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { report = null }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.loc_submit)) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { report = null }) { Text(stringResource(R.string.ui_cancel)) } })
     }
     remove?.let { c ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Delete comment?") },
-            confirmButton = { SeqDialogButton(destructive = true, onClick = { remove = null; perform { comments.document(c.id).delete().await() } }) { Text("Delete") } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { remove = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { remove = null }, title = { Text(stringResource(R.string.loc_delete_comment_question)) },
+            confirmButton = { SeqDialogButton(destructive = true, onClick = { remove = null; perform { comments.document(c.id).delete().await() } }) { Text(stringResource(R.string.ui_delete)) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { remove = null }) { Text(stringResource(R.string.ui_cancel)) } })
     }
-    if (manageBlocks) AlertDialog(onDismissRequest = { manageBlocks = false }, title = { Text("Blocked users") },
+    if (manageBlocks) AlertDialog(onDismissRequest = { manageBlocks = false }, title = { Text(stringResource(R.string.loc_blocked_users)) },
         text = { Column(Modifier.heightIn(max = 300.dp)) {
-            if (blocked.isEmpty()) Text("No blocked users.")
+            if (blocked.isEmpty()) Text(stringResource(R.string.loc_no_blocked_users))
             blocked.forEach { id ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(entries.firstOrNull { it.author == id }?.name ?: "Blocked user " + id.take(6), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { perform { blocks.document(id).delete().await(); blocked = blocked - id } }, enabled = !busy) { Text("Unblock") }
+                    TextButton(onClick = { perform { blocks.document(id).delete().await(); blocked = blocked - id } }, enabled = !busy) { Text(stringResource(R.string.loc_unblock)) }
                 }
             }
-        } }, confirmButton = { SeqDialogButton(onClick = { manageBlocks = false }) { Text("Done") } })
+        } }, confirmButton = { SeqDialogButton(onClick = { manageBlocks = false }) { Text(stringResource(R.string.ui_done)) } })
 }

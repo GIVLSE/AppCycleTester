@@ -1,9 +1,12 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +77,7 @@ internal fun SequmioAppList(onOpenSettings: () -> Unit, profile: AccountProfile?
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SeqTopBar("App List")
+        SeqTopBar(stringResource(R.string.ui_app_list))
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Discover apps to test", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -155,7 +159,7 @@ internal fun SequmioMyApp(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SeqTopBar("My App")
+        SeqTopBar(stringResource(R.string.ui_my_app))
         Text("Your developer listing", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("Save a local draft now. Publishing requires a Google account, " +
             "server catalog, and at least one runnable E2E scenario.",
@@ -166,7 +170,7 @@ internal fun SequmioMyApp(
                     Text("Not signed in", fontWeight = FontWeight.SemiBold)
                     Text("You can edit a draft offline. Sign in before publishing.",
                         color = SeqColors.Muted)
-                    SeqTextButton(onClick = onOpenSettings) { Text("Open Profile") }
+                    SeqTextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ui_open_profile)) }
                 }
             }
         }
@@ -249,11 +253,16 @@ internal fun SequmioSettings(
     onGettingStarted: () -> Unit,
     reportConsentRevision: Int = 0,
     qaNameSharing: Boolean = false,
-    onQaNameSharing: (Boolean) -> Unit = {}
+    onQaNameSharing: (Boolean) -> Unit = {},
+    canChangeLanguage: Boolean = true,
+    onLanguage: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = account.profile
+    val languageTag = remember(context, LocalConfiguration.current) { AppLanguage.selected(context) }
+    val systemLanguage = stringResource(R.string.ui_system_language)
+    val languageBusy = stringResource(R.string.ui_language_busy)
     val uploadPrefs = remember { CloudUploadPrefs(context) }
     val indicatorPrefs = remember { com.sequmio.givlse.data.SettingsStore(context) }
     var showFloatingIndicator by remember { mutableStateOf(indicatorPrefs.floatingIndicatorEnabled()) }
@@ -297,15 +306,16 @@ internal fun SequmioSettings(
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SeqTopBar("Settings", onBack)
-        Text("Profile", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SeqTopBar(stringResource(R.string.ui_settings), onBack)
+        Text(stringResource(R.string.ui_profile), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SequmioUserAvatar(profile?.name.orEmpty(), profile?.photoUrl, 52.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(profile?.name?.ifBlank { "Google account" } ?: "Sign in with Google",
+                        val googleAccount = stringResource(R.string.ui_google_account)
+                        Text(profile?.name?.ifBlank { googleAccount } ?: stringResource(R.string.ui_google_signin),
                             fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (profile != null) Text(profile.email, color = SeqColors.Muted, fontSize = 12.sp,
@@ -328,15 +338,15 @@ internal fun SequmioSettings(
                             ) {
                                 Icon(Icons.Outlined.Logout, contentDescription = null,
                                     modifier = Modifier.size(18.dp))
-                                Text("Sign Out", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                                Text(stringResource(R.string.ui_sign_out), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                                     maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
-                Text("Signed-in accounts privately sync joined-app testing dates across devices. QA report sharing is separate and optional.",color=SeqColors.Muted,fontSize=12.sp)
+                Text(stringResource(R.string.ui_profile_sync),color=SeqColors.Muted,fontSize=12.sp)
                 if (profile != null) {
-                    SeqGlassButton("Delete my Sequmio account", SeqColors.Error,
+                    SeqGlassButton(stringResource(R.string.ui_delete_my_account), SeqColors.Error,
                         onClick = { confirmDeletion = true }, enabled = !account.busy,
                         modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline)
                 } else {
@@ -347,7 +357,7 @@ internal fun SequmioSettings(
                                     val activity = context as? Activity
                                     if (activity != null) scope.launch { account.signIn(activity) }
                                 } else {
-                                    android.widget.Toast.makeText(context, "Coming soon",
+                                    android.widget.Toast.makeText(context, context.getString(R.string.ui_coming_soon),
                                         android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             },
@@ -360,7 +370,7 @@ internal fun SequmioSettings(
                             Image(painterResource(R.drawable.google_sign_in_mark), null,
                                 modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text(if (account.busy) "Signing in..." else "Continue with Google",
+                            Text(if (account.busy) stringResource(R.string.ui_signing_in) else stringResource(R.string.ui_continue_google),
                                 fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -371,38 +381,42 @@ internal fun SequmioSettings(
             }
         }
         SeqCard(Modifier.fillMaxWidth()) {
-            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", "Required for community tests; optional for local tests",
+            SettingsMenuRow(Icons.Outlined.Language, stringResource(R.string.ui_language),
+                if (!canChangeLanguage || account.busy) languageBusy else AppLanguage.label(languageTag, systemLanguage),
+                onClick = { if (canChangeLanguage && !account.busy) onLanguage() })
+            SettingsRowDivider()
+            SettingsMenuRow(Icons.Outlined.Layers, "QA Reports", stringResource(R.string.ui_reports_requirement),
                 onClick = { showReports = true }, trailing = {
                     Switch(checked = shareResults && canShare, enabled = canShare,
                         onCheckedChange = { changeSharing(it) })
                 })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Person, "Share QA display name",
-                "Visible to developers of joined apps, not your email",
+            SettingsMenuRow(Icons.Outlined.Person, stringResource(R.string.ui_share_qa_name),
+                stringResource(R.string.ui_share_qa_name_info),
                 onClick = { if (canShare) onQaNameSharing(!qaNameSharing) },
                 trailing = { Switch(checked = qaNameSharing && canShare, enabled = canShare,
                     onCheckedChange = onQaNameSharing) })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Layers, "Floating Test Indicator",
-                "Movable test mode and progress during runs",
+            SettingsMenuRow(Icons.Outlined.Layers, stringResource(R.string.ui_floating_indicator),
+                stringResource(R.string.ui_floating_info),
                 onClick = { toggleFloatingIndicator(!showFloatingIndicator) },
                 trailing = { Switch(checked = showFloatingIndicator, onCheckedChange = { toggleFloatingIndicator(it) }) })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Image, "Screenshot Evidence",
-                "Optional automatic failure screenshots",
+            SettingsMenuRow(Icons.Outlined.Image, stringResource(R.string.ui_screenshot_evidence),
+                stringResource(R.string.ui_screenshot_optional),
                 onClick = { changeEvidence(!evidenceEnabled) },
                 trailing = { Switch(checked = evidenceEnabled, onCheckedChange = { changeEvidence(it) }) })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.VerifiedUser, "Permissions & Accessibility",
-                "Required for recording and automation", onClick = onPermissions)
+            SettingsMenuRow(Icons.Outlined.VerifiedUser, stringResource(R.string.ui_permissions_accessibility),
+                stringResource(R.string.ui_access_required), onClick = onPermissions)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.HeadsetMic, "Support", "Help, reporting issues, and feedback",
+            SettingsMenuRow(Icons.Outlined.HeadsetMic, stringResource(R.string.ui_support), stringResource(R.string.ui_help_feedback),
                 onClick = onSupport)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.CheckCircle, "Getting Started", "Review the setup guide",
+            SettingsMenuRow(Icons.Outlined.CheckCircle, stringResource(R.string.ui_getting_started), stringResource(R.string.ui_setup_guide),
                 onClick = onGettingStarted)
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Info, "About", "App version, build info, and legal",
+            SettingsMenuRow(Icons.Outlined.Info, stringResource(R.string.ui_about), stringResource(R.string.ui_version_legal),
                 onClick = onAbout)
         }
     }
@@ -415,10 +429,10 @@ internal fun SequmioSettings(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Share test metadata with the tested app's developer. Required for community testing. Disabling sharing leaves local tests available. Metadata reports contain no screenshots or typed text. Automatic failure screenshots require separate consent in Screenshot Evidence.",
+                    Text(stringResource(R.string.ui_report_sharing_info),
                         color = SeqColors.Muted, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic sharing", Modifier.weight(1f))
+                        Text(stringResource(R.string.ui_automatic_sharing), Modifier.weight(1f))
                         Switch(checked = shareResults && canShare, enabled = canShare,
                             onCheckedChange = { desired ->
                                 showReports = false
@@ -428,9 +442,9 @@ internal fun SequmioSettings(
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Screenshot Evidence", fontWeight = FontWeight.SemiBold)
-                            Text(if (android.os.Build.VERSION.SDK_INT >= 34) "Optional automatic failure screenshots"
-                                else "Requires Android 14+", color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(stringResource(R.string.ui_screenshot_evidence), fontWeight = FontWeight.SemiBold)
+                            Text(if (android.os.Build.VERSION.SDK_INT >= 34) stringResource(R.string.ui_screenshot_optional)
+                                else stringResource(R.string.ui_requires_android14), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                         Switch(checked = evidenceEnabled, enabled = shareResults && canShare && android.os.Build.VERSION.SDK_INT >= 34,
                             onCheckedChange = { desired ->
@@ -438,20 +452,20 @@ internal fun SequmioSettings(
                                 changeEvidence(desired)
                             })
                     }
-                    if (!canShare) Text("Sign in to enable sharing.", color = SeqColors.Muted, fontSize = 12.sp)
+                    if (!canShare) Text(stringResource(R.string.ui_signin_sharing), color = SeqColors.Muted, fontSize = 12.sp)
                     Text(uploadPrefs.lastStatus, color = SeqColors.Muted, fontSize = 12.sp)
                     if (profile != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Daily email QA digest", Modifier.weight(1f))
+                            Text(stringResource(R.string.ui_daily_digest), Modifier.weight(1f))
                             Switch(checked = account.dailyDigest,
                                 onCheckedChange = { requested -> scope.launch { account.setDailyDigest(requested) } })
                         }
-                        Text("Optional daily summary when the email service is configured.",
+                        Text(stringResource(R.string.ui_daily_digest_info),
                             color = SeqColors.Muted, fontSize = 12.sp)
                     }
                 }
             },
-            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text("Close") } })
+            confirmButton = { SeqDialogButton(onClick = { showReports = false }) { Text(stringResource(R.string.ui_close)) } })
     }
     if (confirmSharing) {
         QaReportsConsentDialog(onDismiss = { confirmSharing = false }, onEnable = { includeEvidence ->
@@ -469,20 +483,18 @@ internal fun SequmioSettings(
             containerColor = SeqColors.CardRaised,
             titleContentColor = SeqColors.Text,
             textContentColor = SeqColors.Text,
-            title = { Text("Delete Sequmio account?") },
-            text = { Text("This removes your Firebase account, published apps, " +
-                "profile and joined test memberships. It does not delete the " +
-                "Google account itself. Local test plans remain on this device.") },
+            title = { Text(stringResource(R.string.ui_delete_account_question)) },
+            text = { Text(stringResource(R.string.ui_delete_account_info)) },
             confirmButton = {
                 SeqDialogButton(destructive = true, onClick = {
                     confirmDeletion = false
                     scope.launch { account.deleteAccount() }
                 }, enabled = !account.busy) {
-                    Text("Delete account", color = SeqColors.Error)
+                    Text(stringResource(R.string.ui_delete_account), color = SeqColors.Error)
                 }
             },
             dismissButton = {
-                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text("Cancel") }
+                SeqDialogButton(secondary = true, onClick = { confirmDeletion = false }) { Text(stringResource(R.string.ui_cancel)) }
             }
         )
     }
@@ -490,11 +502,52 @@ internal fun SequmioSettings(
 }
 
 @Composable
+internal fun SequmioLanguageSettings(canChangeLanguage: Boolean, onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    // Observe locale configuration and update selection even if the effective locale is unchanged.
+    var languageTag by remember(context, LocalConfiguration.current) { mutableStateOf(AppLanguage.selected(context)) }
+    val systemLanguage = stringResource(R.string.ui_system_language)
+    val error = stringResource(R.string.ui_language_error)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SeqTopBar(stringResource(R.string.ui_language), onBack)
+        if (!canChangeLanguage) Text(stringResource(R.string.ui_language_busy), color = SeqColors.Muted, fontSize = 12.sp)
+        SeqCard(Modifier.fillMaxWidth()) {
+            AppLanguage.tags.forEachIndexed { index, tag ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(
+                        selected = languageTag == tag, enabled = canChangeLanguage,
+                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                        onClick = {
+                            val activity = context as? Activity
+                            if (activity == null || !AppLanguage.apply(activity, tag)) {
+                                android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                languageTag = tag
+                            }
+                        }
+                    ).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.RadioButton(selected = languageTag == tag, onClick = null, enabled = canChangeLanguage)
+                    Spacer(Modifier.width(12.dp))
+                    Text(AppLanguage.label(tag, systemLanguage), fontSize = 15.sp)
+                }
+                if (index < AppLanguage.tags.lastIndex) HorizontalDivider(color = SeqColors.Border.copy(alpha = 0.65f))
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SequmioAbout(onBack: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SeqTopBar("About", onBack)
+        SeqTopBar(stringResource(R.string.ui_about), onBack)
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -507,13 +560,13 @@ internal fun SequmioAbout(onBack: () -> Unit) {
             }
         }
         SeqCard(Modifier.fillMaxWidth()) {
-            SettingsMenuRow(Icons.Outlined.Description, "Privacy Policy", "",
+            SettingsMenuRow(Icons.Outlined.Description, stringResource(R.string.ui_privacy_policy), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/privacy.html") })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.Gavel, "Terms of Service", "",
+            SettingsMenuRow(Icons.Outlined.Gavel, stringResource(R.string.ui_terms), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/terms.html") })
             SettingsRowDivider()
-            SettingsMenuRow(Icons.Outlined.DeleteOutline, "Account and data deletion", "",
+            SettingsMenuRow(Icons.Outlined.DeleteOutline, stringResource(R.string.ui_account_data_deletion), "",
                 onClick = { openExternal(context, "https://givlse.github.io/AppCycleTester/delete-account.html") })
         }
     }

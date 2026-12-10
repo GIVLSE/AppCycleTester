@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Androidのユーザー補助を使用して、ユーザーが開始したアプリテストを実行します。テスト中は表示されているインターフェースの要素を確認し、設定された操作を実行できます。詳しい説明はSequmioで確認してください。</string>
+</resources>

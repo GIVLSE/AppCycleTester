@@ -32,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLanguage.activityContext(newBase))
+    }
+
     companion object {
         const val ACTION_SHOW_RUN_RESULT = "com.sequmio.givlse.SHOW_RUN_RESULT"
         const val ACTION_SHOW_SUPPORT = "com.sequmio.givlse.SHOW_SUPPORT"
@@ -149,7 +153,7 @@ class MainActivity : ComponentActivity() {
     private fun showAccessibilitySettings() {
         if (!tryOpenSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) &&
             !tryOpenSettings(Intent(Settings.ACTION_SETTINGS))) {
-            Toast.makeText(this, "Open Android Settings > Accessibility manually.",
+            Toast.makeText(this, getString(R.string.final_open_access_manually),
                 Toast.LENGTH_LONG).show()
         }
     }

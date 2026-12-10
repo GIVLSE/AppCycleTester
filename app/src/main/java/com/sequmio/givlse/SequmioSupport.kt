@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,12 +56,12 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SeqTopBar(if (admin == true && selected != null) selected?.name.orEmpty() else "Support") {
+        SeqTopBar(if (admin == true && selected != null) selected?.name.orEmpty() else stringResource(R.string.ui_support)) {
             if (admin == true && selected != null) selected = null else onBack()
         }
         if (profile == null || db == null) {
-            Text("Sign in with Google to contact Sequmio support.", color = SeqColors.Muted)
-            SeqPrimaryButton("Sign in", onSignIn, Modifier.fillMaxWidth())
+            Text(stringResource(R.string.extra_support_signin), color = SeqColors.Muted)
+            SeqPrimaryButton(stringResource(R.string.ui_sign_in), onSignIn, Modifier.fillMaxWidth())
             return@Column
         }
         if (admin == null) {
@@ -69,19 +71,19 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
         if (admin == true && selected == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Support inbox", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Latest conversations · private", color = SeqColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.ui_support_inbox), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(R.string.extra_private_latest), color = SeqColors.Muted, fontSize = 12.sp)
                 }
-                IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
-                IconButton(onClick = onNotificationSettings) { Icon(Icons.Outlined.Notifications, "Notification settings") }
+                IconButton(onClick = { retry++ }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.ui_refresh)) }
+                IconButton(onClick = onNotificationSettings) { Icon(Icons.Outlined.Notifications, stringResource(R.string.extra_notification_settings)) }
             }
-            Text(if (!pushReady) "Background checks not configured. Tap Refresh to retry."
-                else if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "Allow notifications in Android settings."
-                else "Notifications enabled · background checks every 15 min or later", color = SeqColors.Muted, fontSize = 12.sp)
+            Text(if (!pushReady) stringResource(R.string.extra_push_retry)
+                else if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) stringResource(R.string.extra_allow_android_notifications)
+                else stringResource(R.string.extra_push_enabled), color = SeqColors.Muted, fontSize = 12.sp)
             DisposableEffect(uid, retry) {
                 val registration = db.collection("supportThreads").orderBy("updatedAt", Query.Direction.DESCENDING)
                     .limit(100).addSnapshotListener { snap, err ->
-                        if (err != null) listError = "Inbox unavailable. Please retry."
+                        if (err != null) listError = context.getString(R.string.extra_inbox_error)
                         else {
                             listError = ""
                             threads = snap?.documents.orEmpty().map { d ->
@@ -92,7 +94,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
                 onDispose { registration.remove() }
             }
             if (listError.isNotBlank()) Text(listError, color = SeqColors.Error)
-            if (threads.isEmpty() && listError.isBlank()) Text("No conversations yet.", color = SeqColors.Muted)
+            if (threads.isEmpty() && listError.isBlank()) Text(stringResource(R.string.ui_no_conversations), color = SeqColors.Muted)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(threads, key = { it.uid }) { thread ->
                     SeqCard(Modifier.fillMaxWidth().clickable { selected = thread }) {
@@ -101,7 +103,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(thread.name, fontWeight = FontWeight.SemiBold)
-                                Text(if (thread.fromSupport) "Support replied" else "User message",
+                                Text(if (thread.fromSupport) stringResource(R.string.extra_support_replied) else stringResource(R.string.extra_user_message),
                                     fontSize = 12.sp, color = if (thread.fromSupport) SeqColors.Muted else SeqColors.Teal)
                                 Text(thread.uid.take(12), fontSize = 11.sp, color = SeqColors.Muted)
                             }
@@ -120,6 +122,7 @@ internal fun SequmioSupport(account: SequmioAccount, onBack: () -> Unit, onSignI
 
 @Composable
 private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: String, admin: Boolean) {
+    val localeContext = androidx.compose.ui.platform.LocalContext.current
     val profile = account.profile ?: return
     val db = account.cloudStore() ?: return
     val thread = remember(db, threadUid) { db.collection("supportThreads").document(threadUid) }
@@ -135,7 +138,7 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
         val listener = thread.collection("messages").orderBy("createdAt").limitToLast(100)
             .addSnapshotListener { snap, err ->
                 loading = false
-                if (err != null) error = "Messages unavailable. Check connection or retry."
+                if (err != null) error = localeContext.getString(R.string.extra_messages_error)
                 else {
                     messages = snap?.documents.orEmpty().map { d ->
                         SupportMessage(d.id, d.getString("body").orEmpty(), d.getBoolean("fromSupport") == true,
@@ -151,16 +154,16 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
         if (messages.isNotEmpty()) scroll.scrollToItem(messages.lastIndex)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (admin) "Private conversation" else "Private chat with Sequmio support",
+        Text(if (admin) stringResource(R.string.extra_private_conversation) else stringResource(R.string.extra_private_chat),
             color = SeqColors.Teal, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        IconButton(onClick = { error = ""; loading = true; reload++ }) { Icon(Icons.Outlined.Refresh, "Refresh messages") }
+        IconButton(onClick = { error = ""; loading = true; reload++ }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.extra_refresh_messages)) }
     }
-    Text("Do not share passwords, credentials or sensitive personal information. Latest 100 messages are shown.",
+    Text(stringResource(R.string.extra_support_privacy),
         color = SeqColors.Muted, fontSize = 12.sp)
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!loading && messages.isEmpty() && error.isBlank()) item { Text("No messages yet.", color = SeqColors.Muted) }
+        if (!loading && messages.isEmpty() && error.isBlank()) item { Text(stringResource(R.string.ui_no_messages), color = SeqColors.Muted) }
         items(messages, key = { it.id }) { message ->
             val mine = message.fromSupport == admin
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -168,7 +171,7 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
                     color = if (mine) SeqColors.PrimaryDark else SeqColors.Card,
                     contentColor = SeqColors.Text, modifier = Modifier.fillMaxWidth(.86f)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(if (message.fromSupport) "Sequmio Support" else if (mine) "You" else "User",
+                        Text(if (message.fromSupport) stringResource(R.string.extra_support_name) else if (mine) stringResource(R.string.extra_you) else stringResource(R.string.extra_user),
                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                             color = if (message.fromSupport) SeqColors.Teal else SeqColors.Primary)
                         Text(message.body, fontSize = 14.sp)
@@ -179,9 +182,9 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
         }
     }
     OutlinedTextField(value = draft, onValueChange = { if (it.length <= 2000) draft = it },
-        modifier = Modifier.fillMaxWidth(), label = { Text(if (admin) "Write a reply" else "Write a message") },
+        modifier = Modifier.fillMaxWidth(), label = { Text(if (admin) stringResource(R.string.extra_write_reply) else stringResource(R.string.extra_write_message)) },
         maxLines = 4, enabled = !sending, supportingText = { Text(draft.length.toString() + "/2000") })
-    SeqPrimaryButton(if (sending) "Sending..." else "Send", onClick = {
+    SeqPrimaryButton(if (sending) stringResource(R.string.extra_sending) else stringResource(R.string.extra_send), onClick = {
         if (!sending && draft.isNotBlank()) {
             sending = true
             val body = draft.trim()
@@ -199,7 +202,7 @@ private fun ColumnScope.SupportConversation(account: SequmioAccount, threadUid: 
                     }.await()
                     draft = ""; error = ""
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { error = "Message could not be sent. Please retry." }
+                catch (e: Exception) { error = localeContext.getString(R.string.extra_send_error) }
                 finally { sending = false }
             }
         }

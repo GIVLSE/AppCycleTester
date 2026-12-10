@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -149,11 +151,11 @@ internal fun SequmioCommunityCatalog(
         if (selected == null) {
             if (fromTestPlan) SeqTextButton(onClick = onBackToPlan) {
                 Icon(Icons.Outlined.ArrowBack, null, Modifier.size(20.dp))
-                Text("Test Plan")
+                Text(stringResource(R.string.ui_test_plan))
             }
-            SeqNeonHeader(SeqHeroKind.CATALOG, "App List", "Installed / testable apps",
+            SeqNeonHeader(SeqHeroKind.CATALOG, stringResource(R.string.ui_app_list), stringResource(R.string.ui_catalog_subtitle),
                 trailing = {
-                    SeqIconAction(Icons.Outlined.Refresh, "Refresh catalog",
+                    SeqIconAction(Icons.Outlined.Refresh, stringResource(R.string.ui_refresh_catalog),
                         onClick = { refresh++ }, enabled = !busy)
                 })
             if (uid != null && !fromTestPlan) {
@@ -161,19 +163,19 @@ internal fun SequmioCommunityCatalog(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("My QA Progress", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Daily testing activity and reminders", color = SeqColors.Muted, fontSize = 11.sp)
+                            Text(stringResource(R.string.ui_my_qa_progress), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(stringResource(R.string.ui_daily_testing_reminders), color = SeqColors.Muted, fontSize = 11.sp)
                         }
-                        SeqTextButton(onClick = onProgress) { Text("Open") }
+                        SeqTextButton(onClick = onProgress) { Text(stringResource(R.string.ui_open)) }
                     }
                 }
             }
-            Text(if (fromTestPlan) "Select an installed app to add to your Test Plan." else "Discover community tests or prepare an installed app for Runner.",
+            Text(if (fromTestPlan) stringResource(R.string.ui_choose_installed) else stringResource(R.string.ui_discover_tests),
                 color = SeqColors.Muted, fontSize = 12.sp)
             OutlinedTextField(
                 value = search, onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search applications", fontSize = 14.sp) },
+                placeholder = { Text(stringResource(R.string.ui_search_apps), fontSize = 14.sp) },
                 leadingIcon = {
                     Icon(Icons.Outlined.Search, contentDescription = null,
                         tint = SeqColors.Primary)
@@ -191,14 +193,14 @@ internal fun SequmioCommunityCatalog(
                 horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 FilterChip(
                     selected = !showInstalled, onClick = { showInstalled = false },
-                    label = { Text("Community") },
+                    label = { Text(stringResource(R.string.ui_community)) },
                     leadingIcon = {
                         Icon(Icons.Outlined.Public, null, Modifier.size(17.dp))
                     }
                 )
                 FilterChip(
                     selected = showInstalled, onClick = { showInstalled = true },
-                    label = { Text("On this device") },
+                    label = { Text(stringResource(R.string.ui_on_device)) },
                     leadingIcon = {
                         Icon(Icons.Outlined.PhoneAndroid, null, Modifier.size(17.dp))
                     }
@@ -210,11 +212,11 @@ internal fun SequmioCommunityCatalog(
                         it.label.contains(search, ignoreCase = true) ||
                         it.packageName.contains(search, ignoreCase = true)
                 }
-                Text("Installed applications · " + localMatches.size,
+                Text(stringResource(R.string.ui_installed_apps_count, localMatches.size),
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 if (localMatches.isEmpty()) {
                     SeqCard(Modifier.fillMaxWidth()) {
-                        Text("No installed apps match your search.",
+                        Text(stringResource(R.string.ui_no_matching_apps),
                             Modifier.padding(18.dp), color = SeqColors.Muted)
                     }
                 }
@@ -232,7 +234,7 @@ internal fun SequmioCommunityCatalog(
                                     overflow = TextOverflow.Ellipsis)
                             }
                             if (fromTestPlan && app.packageName in plannedPackages) {
-                                SeqChip("Added", SeqColors.Success)
+                                SeqChip(stringResource(R.string.ui_added), SeqColors.Success)
                             } else {
                                 SeqIconAction(
                                     if (fromTestPlan) Icons.Outlined.AddCircleOutline else Icons.Outlined.PlayArrow,
@@ -244,7 +246,7 @@ internal fun SequmioCommunityCatalog(
                     }
                 }
                 if (localMatches.size > 60) {
-                    Text("Showing first 60 results. Refine your search.",
+                    Text(stringResource(R.string.ui_first_60),
                         fontSize = 12.sp, color = SeqColors.Muted)
                 }
             } else {
@@ -256,7 +258,7 @@ internal fun SequmioCommunityCatalog(
                             Icon(Icons.Outlined.CloudOff, contentDescription = null,
                                 tint = SeqColors.Primary, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text(notice, color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(localizedNotice(notice), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -264,16 +266,15 @@ internal fun SequmioCommunityCatalog(
                     SeqCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(15.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Join community testing",
+                            Text(stringResource(R.string.ui_join_community),
                                 fontWeight = FontWeight.SemiBold)
-                            Text("Sign in with Google to join published tests. " +
-                                "Local app testing is available without an account.",
+                            Text(stringResource(R.string.final_join_signin),
                                 color = SeqColors.Muted, fontSize = 12.sp)
                             SeqTextButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.PersonOutline, null,
                                     Modifier.size(17.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Open Profile")
+                                Text(stringResource(R.string.ui_open_profile))
                             }
                         }
                     }
@@ -293,10 +294,10 @@ internal fun SequmioCommunityCatalog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Inventory2, null,
                                 tint = SeqColors.Teal, modifier = Modifier.size(30.dp))
-                            Text(if (search.isBlank()) "No published applications yet" else "No matches in loaded apps",
+                            Text(if (search.isBlank()) stringResource(R.string.ui_no_published_yet) else stringResource(R.string.ui_no_loaded_matches),
                                 fontWeight = FontWeight.SemiBold)
-                            Text(if (nextCursor != null) "Load more applications to continue searching."
-                                else "Refresh the catalog or change your search.", color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(if (nextCursor != null) stringResource(R.string.audit_load_search)
+                                else stringResource(R.string.audit_refresh_search), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -325,7 +326,7 @@ internal fun SequmioCommunityCatalog(
                                     }
                                 }
                                 if (uid == app.ownerUid) {
-                                    SeqChip("My App", SeqColors.Teal)
+                                    SeqChip(stringResource(R.string.ui_my_app), SeqColors.Teal)
                                 } else if (member) {
                                     Surface(onClick = openDetails, enabled = !busy,
                                         shape = RoundedCornerShape(50),
@@ -335,7 +336,7 @@ internal fun SequmioCommunityCatalog(
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Joined", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                            Text(stringResource(R.string.ui_joined), fontSize = 12.sp, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 } else {
@@ -350,7 +351,7 @@ internal fun SequmioCommunityCatalog(
                                             Icon(if (continuing) Icons.Outlined.ArrowForward else Icons.Outlined.Add,
                                                 null, Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(if (continuing) "Continue" else "Join",
+                                            Text(if (continuing) stringResource(R.string.ui_continue) else stringResource(R.string.ui_join),
                                                 fontSize = 12.sp, maxLines = 1, softWrap = false)
                                         }
                                     }
@@ -378,8 +379,8 @@ internal fun SequmioCommunityCatalog(
                             catch (error: Exception) { notice = "Could not load more: " + error.javaClass.simpleName }
                             finally { busy = false }
                         }
-                    }, enabled = !busy) { Text("Load more applications") }
-                    Text("Search covers loaded applications only.", color = SeqColors.Muted, fontSize = 11.sp)
+                    }, enabled = !busy) { Text(stringResource(R.string.ui_load_apps)) }
+                    Text(stringResource(R.string.ui_loaded_search_only), color = SeqColors.Muted, fontSize = 11.sp)
                 }
             }
         } else {
@@ -391,7 +392,7 @@ internal fun SequmioCommunityCatalog(
             val steps = pending[app.packageName] ?: JoinSteps()
             SeqTextButton(onClick = { selected = null; notice = "" }, enabled = !busy) {
                 Icon(Icons.Outlined.ArrowBack, null, Modifier.size(20.dp))
-                Text("App List")
+                Text(stringResource(R.string.ui_app_list))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SeqAppLetter(app.packageName, app.name,
@@ -412,33 +413,32 @@ internal fun SequmioCommunityCatalog(
                                 null, tint = if (local != null) SeqColors.Success else SeqColors.Muted)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(if (local != null) "Ready to test" else "Installation required",
+                                Text(if (local != null) stringResource(R.string.final_ready_to_test) else stringResource(R.string.final_installation_required),
                                     fontWeight = FontWeight.SemiBold)
-                                Text(if (owned) "Your published application" else "Joined · self-confirmed",
+                                Text(if (owned) stringResource(R.string.final_own_published) else stringResource(R.string.final_joined_self),
                                     color = SeqColors.Muted, fontSize = 12.sp)
                             }
-                            if (!owned) Icon(if (showJoinSteps) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, "Show details")
+                            if (!owned) Icon(if (showJoinSteps) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, stringResource(R.string.final_show_details))
                         }
                         if (local != null) {
-                            SeqPrimaryButton("Add / Update Runner", onClick = {
+                            SeqPrimaryButton(stringResource(R.string.final_add_update_runner), onClick = {
                                 if (owned) onOwnedTest(app, local) else onJoined(app, local)
                                 notice = "Added to Runner."
                             }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
                         } else {
-                            SeqPrimaryButton("Open Google Play", onClick = { openSafeLink(context, app.playStoreUrl) },
+                            SeqPrimaryButton(stringResource(R.string.ui_open_play), onClick = { openSafeLink(context, app.playStoreUrl) },
                                 modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.OpenInNew)
                         }
                     }
                 }
             }
             if (!owned && (!member || showJoinSteps)) {
-            Text("Complete each step in Google services. Sequmio cannot " +
-                "independently verify Google Groups or Play tester enrollment.",
+            Text(stringResource(R.string.final_joined_steps_info),
                 color = SeqColors.Muted, fontSize = 12.sp)
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeqSectionTitle("1. Join tester group", Icons.Outlined.Groups)
+                    SeqSectionTitle(stringResource(R.string.final_join_group_step), Icons.Outlined.Groups)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val confirmed = steps.groupConfirmed || member
                         Row(Modifier.weight(1f)
@@ -446,29 +446,29 @@ internal fun SequmioCommunityCatalog(
                             .clickable { openSafeLink(context, app.googleGroupUrl) }
                             .padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("Open Google Group", fontSize = 12.sp, color = SeqColors.Primary,
+                            Text(stringResource(R.string.ui_open_google_group), fontSize = 12.sp, color = SeqColors.Primary,
                                 modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Outlined.OpenInNew, "Open link", Modifier.size(16.dp),
+                            Icon(Icons.Outlined.OpenInNew, stringResource(R.string.final_open_link), Modifier.size(16.dp),
                                 tint = SeqColors.Primary)
                         }
                         Spacer(Modifier.width(6.dp))
                         SeqGlassButton(
-                            title = if (confirmed) "Confirmed" else "Confirm",
+                            title = if (confirmed) stringResource(R.string.ui_confirmed) else stringResource(R.string.ui_confirm),
                             tint = if (confirmed) SeqColors.Success else SeqColors.Muted,
                             onClick = { savePending(app.packageName, steps.copy(groupConfirmed = !confirmed)) },
                             modifier = Modifier.widthIn(min = 88.dp),
                             enabled = !member && !busy, compact = true,
                             inactiveTint = if (confirmed) SeqColors.Success else SeqColors.Muted)
                     }
-                    Text("Confirm after joining the Google Group.",
+                    Text(stringResource(R.string.final_confirm_group),
                         color = SeqColors.Muted, fontSize = 12.sp)
                 }
             }
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeqSectionTitle("2. Become a tester", Icons.Outlined.VerifiedUser)
+                    SeqSectionTitle(stringResource(R.string.final_become_tester_step), Icons.Outlined.VerifiedUser)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val confirmed = steps.optInConfirmed || member
                         Row(Modifier.weight(1f)
@@ -476,45 +476,44 @@ internal fun SequmioCommunityCatalog(
                             .clickable { openSafeLink(context, app.optInUrl) }
                             .padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("Open Google Play opt-in", fontSize = 12.sp, color = SeqColors.Primary,
+                            Text(stringResource(R.string.final_open_optin), fontSize = 12.sp, color = SeqColors.Primary,
                                 modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Outlined.OpenInNew, "Open link", Modifier.size(16.dp),
+                            Icon(Icons.Outlined.OpenInNew, stringResource(R.string.final_open_link), Modifier.size(16.dp),
                                 tint = SeqColors.Primary)
                         }
                         Spacer(Modifier.width(6.dp))
                         SeqGlassButton(
-                            title = if (confirmed) "Confirmed" else "Confirm",
+                            title = if (confirmed) stringResource(R.string.ui_confirmed) else stringResource(R.string.ui_confirm),
                             tint = if (confirmed) SeqColors.Success else SeqColors.Muted,
                             onClick = { savePending(app.packageName, steps.copy(optInConfirmed = !confirmed)) },
                             modifier = Modifier.widthIn(min = 88.dp),
                             enabled = !member && !busy, compact = true,
                             inactiveTint = if (confirmed) SeqColors.Success else SeqColors.Muted)
                     }
-                    Text("Confirm after accepting the invitation.",
+                    Text(stringResource(R.string.final_confirm_invite),
                         color = SeqColors.Muted, fontSize = 12.sp)
                 }
             }
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    SeqSectionTitle("3. Install and test", Icons.Outlined.PhoneAndroid)
+                    SeqSectionTitle(stringResource(R.string.final_install_test_step), Icons.Outlined.PhoneAndroid)
                     SeqTextButton(onClick = { openSafeLink(context, app.playStoreUrl) }) {
                         Icon(Icons.Outlined.OpenInNew, null, Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Open Google Play")
+                        Text(stringResource(R.string.ui_open_play))
                     }
-                    SeqChip(if (local == null) "Not installed" else "Installed",
+                    SeqChip(if (local == null) stringResource(R.string.ui_not_installed) else stringResource(R.string.ui_installed),
                         if (local == null) SeqColors.Muted else SeqColors.Success)
                     if (local == null && !member) {
-                        Text("Google Play may take several minutes or longer to make the app available. " +
-                            "You can return later using Continue in App List. Your progress is saved.",
+                        Text(stringResource(R.string.final_play_delay),
                             color = SeqColors.Muted, fontSize = 12.sp)
                     }
                 }
             }
             }
-            if (notice.isNotBlank()) Text(notice, color = SeqColors.Muted)
+            if (notice.isNotBlank()) Text(localizedNotice(notice), color = SeqColors.Muted)
             if (askReports && uid != null) QaReportsConsentDialog(onDismiss = { askReports = false }, onEnable = { includeEvidence ->
                 val saved = enableQaSharing(context, uid, includeEvidence)
                 if (saved) {
@@ -528,10 +527,10 @@ internal fun SequmioCommunityCatalog(
                 if (!owned) {
                     SeqCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SeqSectionTitle("Google Play feedback", Icons.Outlined.StarOutline)
-                            Text("Share your honest experience directly with the developer through Google Play. Feedback is optional.",
+                            SeqSectionTitle(stringResource(R.string.final_feedback_play), Icons.Outlined.StarOutline)
+                            Text(stringResource(R.string.final_feedback_optional),
                                 color = SeqColors.Muted, fontSize = 12.sp)
-                            SeqPrimaryButton("Leave feedback on Google Play",
+                            SeqPrimaryButton(stringResource(R.string.final_leave_feedback),
                                 onClick = { openDiscussionPlayStore(context, app.packageName) },
                                 modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.OpenInNew)
                         }
@@ -541,7 +540,7 @@ internal fun SequmioCommunityCatalog(
             } else {
                 val ready = !busy && uid != null && steps.ready(local != null)
                 SeqGlassButton(
-                    title = "Confirm", tint = SeqColors.Success,
+                    title = stringResource(R.string.ui_confirm), tint = SeqColors.Success,
                     onClick = {
                         if (!reports.enabled) { askReports = true }
                         else scope.launch {
@@ -559,26 +558,24 @@ internal fun SequmioCommunityCatalog(
                     },
                     enabled = ready, modifier = Modifier.fillMaxWidth()
                 )
-                SeqGlassButton("Cancel", SeqColors.Error,
+                SeqGlassButton(stringResource(R.string.ui_cancel), SeqColors.Error,
                     onClick = { cancelJoin = true }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth())
                 if (cancelJoin) {
                     AlertDialog(
                         onDismissRequest = { cancelJoin = false },
-                        title = { Text("Cancel joining?") },
-                        text = { Text("Your saved progress in Sequmio will be cleared. " +
-                            "You must manually leave the Google Group and opt out of Google Play testing. " +
-                            "Sequmio cannot do this for you.") },
+                        title = { Text(stringResource(R.string.ui_cancel_joining)) },
+                        text = { Text(stringResource(R.string.final_cancel_join_info)) },
                         confirmButton = {
                             SeqDialogButton(destructive = true, onClick = {
                                 savePending(app.packageName, null)
                                 cancelJoin = false
                                 selected = null
                                 notice = ""
-                            }) { Text("Cancel join", color = SeqColors.Error) }
+                            }) { Text(stringResource(R.string.ui_cancel_join), color = SeqColors.Error) }
                         },
                         dismissButton = {
-                            SeqDialogButton(secondary = true, onClick = { cancelJoin = false }) { Text("Keep joining") }
+                            SeqDialogButton(secondary = true, onClick = { cancelJoin = false }) { Text(stringResource(R.string.ui_keep_joining)) }
                         }
                     )
                 }
@@ -694,20 +691,20 @@ internal fun SequmioDeveloperApp(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        SeqNeonHeader(SeqHeroKind.DEVELOPER, "My App", "Developer listing")
+        SeqNeonHeader(SeqHeroKind.DEVELOPER, stringResource(R.string.ui_my_app), stringResource(R.string.ui_developer_listing))
         val canSwitch = editable && (!editDetails || edited == form)
         if (restoreError) {
-            Text("Could not sync your apps. Showing saved data for this account.",
+            Text(stringResource(R.string.final_sync_apps_error),
                 color = SeqColors.Muted, fontSize = 12.sp)
-            SeqGlassButton("Retry sync", SeqColors.Sky, onClick = onRetryRestore,
+            SeqGlassButton(stringResource(R.string.ui_retry_sync), SeqColors.Sky, onClick = onRetryRestore,
                 enabled = canSwitch, modifier = Modifier.fillMaxWidth())
         }
         if (profile != null && ownedChoices.isNotEmpty()) {
-            SeqGlassButton("Select app · " + form.appName.ifBlank { "New app" },
+            SeqGlassButton(stringResource(R.string.audit_select_app, form.appName.ifBlank { stringResource(R.string.ui_new_app) }),
                 SeqColors.Teal, onClick = { appPicker = true },
                 enabled = canSwitch, modifier = Modifier.fillMaxWidth())
             if (appPicker) AlertDialog(onDismissRequest = { appPicker = false },
-                title = { Text("Your apps") },
+                title = { Text(stringResource(R.string.ui_your_apps)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -717,27 +714,27 @@ internal fun SequmioDeveloperApp(
                             }
                         }
                         TextButton(onClick = { appPicker = false; onSelectApp("") }) {
-                            Text("New app")
+                            Text(stringResource(R.string.ui_new_app))
                         }
                     }
-                }, confirmButton = { SeqDialogButton(onClick = { appPicker = false }) { Text("Close") } })
+                }, confirmButton = { SeqDialogButton(onClick = { appPicker = false }) { Text(stringResource(R.string.ui_close)) } })
         }
         if (profile != null && hasDeviceDraft) {
-            SeqGlassButton("Import previous device draft", SeqColors.Sky,
+            SeqGlassButton(stringResource(R.string.ui_import_device_draft), SeqColors.Sky,
                 onClick = { importConfirm = true }, enabled = canSwitch,
                 modifier = Modifier.fillMaxWidth())
         }
         if (importConfirm) AlertDialog(onDismissRequest = { importConfirm = false },
-            title = { Text("Import local draft?") },
-            text = { Text("This device contains an older draft without a linked account. Import it into your current account only if it belongs to you. Existing drafts will not be replaced.") },
+            title = { Text(stringResource(R.string.ui_import_draft_question)) },
+            text = { Text(stringResource(R.string.final_import_draft_info)) },
             confirmButton = { SeqDialogButton(onClick = {
                 importConfirm = false
                 if (!onImportDeviceDraft()) notice = "Import failed: an account draft already exists or no device draft is available."
-            }) { Text("Import") } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { importConfirm = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.ui_import)) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { importConfirm = false }) { Text(stringResource(R.string.ui_cancel)) } })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (readyToPublish) "Ready to publish" else "Not ready to publish",
+            Text(if (readyToPublish) stringResource(R.string.ui_ready_publish) else stringResource(R.string.ui_not_ready_publish),
                 color = if (readyToPublish) SeqColors.Success else SeqColors.Error,
                 fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Surface(onClick = { requirementsOpen = true }, shape = RoundedCornerShape(50),
@@ -747,10 +744,10 @@ internal fun SequmioDeveloperApp(
             }
         }
         if (profile == null) {
-            SeqPrimaryButton("Sign in to publish", onClick = onOpenSettings,
+            SeqPrimaryButton(stringResource(R.string.ui_sign_in_publish), onClick = onOpenSettings,
                 modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PersonOutline)
         } else {
-            SeqPrimaryButton(if (published) "Update published app" else "Publish to App List",
+            SeqPrimaryButton(if (published) stringResource(R.string.ui_update_published_app) else stringResource(R.string.ui_publish_to_catalog),
                 onClick = {
                     scope.launch {
                         busy = true
@@ -776,17 +773,17 @@ internal fun SequmioDeveloperApp(
         }
         if (notice.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(notice, Modifier.weight(1f),
+                Text(localizedNotice(notice), Modifier.weight(1f),
                     color = if (notice.contains("failed", true)) SeqColors.Error else SeqColors.Success,
                     fontSize = 12.sp)
-                SeqIconAction(Icons.Outlined.Close, "Dismiss message", onClick = { notice = "" })
+                SeqIconAction(Icons.Outlined.Close, stringResource(R.string.ui_dismiss_message), onClick = { notice = "" })
             }
         }
         if (profile != null && published) {
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     SeqSectionTitle("QA Dashboard", Icons.Outlined.BarChart, trailing = {
-                        SeqIconAction(Icons.Outlined.Refresh, "Refresh QA metrics",
+                        SeqIconAction(Icons.Outlined.Refresh, stringResource(R.string.ui_refresh_qa_metrics),
                             onClick = { previewRefresh++ }, enabled = editable && !previewLoading)
                     })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -796,21 +793,21 @@ internal fun SequmioDeveloperApp(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(preview?.total?.toString() ?: "—", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("Runs today", color = SeqColors.Muted, fontSize = 12.sp)
+                            Text(stringResource(R.string.ui_runs_today), color = SeqColors.Muted, fontSize = 12.sp)
                         }
                     }
                     preview?.let { summary ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(summary.passed.toString() + " Passed", color = SeqColors.Success, fontSize = 12.sp)
-                            Text(summary.failed.toString() + " Failed", color = SeqColors.Error, fontSize = 12.sp)
+                            Text(summary.passed.toString() + " PASSED", color = SeqColors.Success, fontSize = 12.sp)
+                            Text(summary.failed.toString() + " FAILED", color = SeqColors.Error, fontSize = 12.sp)
                             Text(summary.errors.toString() + " Errors", color = SeqColors.Sky, fontSize = 12.sp)
                         }
                     }
-                    if (previewLoading) Text("Loading QA metrics…", color = SeqColors.Muted, fontSize = 12.sp)
-                    else if (previewError) Text("Some QA metrics are unavailable. Check the cloud connection and access.",
+                    if (previewLoading) Text(stringResource(R.string.ui_loading_metrics), color = SeqColors.Muted, fontSize = 12.sp)
+                    else if (previewError) Text(stringResource(R.string.final_metrics_unavailable),
                         color = SeqColors.Muted, fontSize = 12.sp)
-                    else Text("Shared tester results · local day", color = SeqColors.Muted, fontSize = 11.sp)
-                    SeqPrimaryButton("Open QA Dashboard", onClick = { onDashboard(form) },
+                    else Text(stringResource(R.string.ui_shared_results), color = SeqColors.Muted, fontSize = 11.sp)
+                    SeqPrimaryButton(stringResource(R.string.ui_open_qa_dashboard), onClick = { onDashboard(form) },
                         modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.BarChart,
                         enabled = editable && !editDetails)
                 }
@@ -818,18 +815,18 @@ internal fun SequmioDeveloperApp(
         }
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                SeqSectionTitle("App Details", Icons.Outlined.Widgets, trailing = {
+                SeqSectionTitle(stringResource(R.string.ui_app_details), Icons.Outlined.Widgets, trailing = {
                     if (!editDetails) {
-                        if (detailsReady) Icon(Icons.Outlined.CheckCircle, "App details accepted",
+                        if (detailsReady) Icon(Icons.Outlined.CheckCircle, stringResource(R.string.final_details_accepted),
                             tint = SeqColors.Success, modifier = Modifier.size(23.dp))
-                        SeqIconAction(Icons.Outlined.Edit, "Edit app details",
+                        SeqIconAction(Icons.Outlined.Edit, stringResource(R.string.ui_edit_app_details),
                             onClick = { edited = form; editDetails = true }, enabled = editable)
                     }
                 })
-                if (!editDetails) Text("Type: " + form.appType.label, color = SeqColors.Muted, fontSize = 13.sp)
+                if (!editDetails) Text(stringResource(R.string.ui_type) + ": " + form.appType.label, color = SeqColors.Muted, fontSize = 13.sp)
                 if (editDetails) {
-                    CatalogTextField("App name", edited.appName) { edited = edited.copy(appName = it) }
-                    Text("Type", fontWeight = FontWeight.SemiBold)
+                    CatalogTextField(stringResource(R.string.ui_app_name), edited.appName) { edited = edited.copy(appName = it) }
+                    Text(stringResource(R.string.ui_type), fontWeight = FontWeight.SemiBold)
                     Box(Modifier.fillMaxWidth()) {
                         SeqGlassButton(edited.appType.label + "  ▾", SeqColors.Primary,
                             onClick = { typeMenu = true }, enabled = editable, modifier = Modifier.fillMaxWidth())
@@ -842,20 +839,20 @@ internal fun SequmioDeveloperApp(
                         }
                     }
                     if (edited.appType != form.appType && cases.isNotEmpty())
-                        Text("Existing cases are kept. Review them before publishing the new type.", color = SeqColors.Muted, fontSize = 12.sp)
+                        Text(stringResource(R.string.ui_type_change_info), color = SeqColors.Muted, fontSize = 12.sp)
                     CatalogTextField("Package name", edited.packageName) { edited = edited.copy(packageName = it) }
-                    CatalogTextField("Description", edited.description, 3) { edited = edited.copy(description = it) }
+                    CatalogTextField(stringResource(R.string.ui_description), edited.description, 3) { edited = edited.copy(description = it) }
                     HorizontalDivider(color = SeqColors.Border)
-                    Text("Closed-test Links", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.ui_closed_test_links), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     CatalogTextField("Google Group", edited.googleGroupUrl) { edited = edited.copy(googleGroupUrl = it) }
-                    CatalogTextField("Become a tester", edited.optInUrl) { edited = edited.copy(optInUrl = it) }
+                    CatalogTextField(stringResource(R.string.ui_become_tester), edited.optInUrl) { edited = edited.copy(optInUrl = it) }
                     CatalogTextField("Google Play", edited.playStoreUrl) { edited = edited.copy(playStoreUrl = it) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SeqGlassButton("Cancel", SeqColors.Error, onClick = {
+                        SeqGlassButton(stringResource(R.string.ui_cancel), SeqColors.Error, onClick = {
                             edited = form
                             editDetails = !detailsReady
                         }, modifier = Modifier.weight(1f), enabled = editable)
-                        SeqGlassButton("Save", SeqColors.Success, onClick = {
+                        SeqGlassButton(stringResource(R.string.ui_save), SeqColors.Success, onClick = {
                             val candidate = edited.copy(appName = edited.appName.trim(),
                                 packageName = edited.packageName.trim(), description = edited.description.trim(),
                                 googleGroupUrl = edited.googleGroupUrl.trim(), optInUrl = edited.optInUrl.trim(),
@@ -875,10 +872,10 @@ internal fun SequmioDeveloperApp(
         }
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                SeqSectionTitle("Test Cases", Icons.Outlined.Layers, trailing = {
-                    SeqChip(cases.size.toString() + " test cases", SeqColors.Primary)
+                SeqSectionTitle(stringResource(R.string.ui_test_cases), Icons.Outlined.Layers, trailing = {
+                    SeqChip(stringResource(R.string.ui_test_cases_count, cases.size), SeqColors.Primary)
                 })
-                SeqPrimaryButton("Add test case", onClick = {
+                SeqPrimaryButton(stringResource(R.string.ui_add_case), onClick = {
                     onDismissRecorderNotice()
                     when {
                         !detailsReady || editDetails -> notice = "Save valid app details before recording."
@@ -888,9 +885,9 @@ internal fun SequmioDeveloperApp(
                     }
                 }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Add,
                     enabled = editable && canAddCases && !editDetails)
-                if (splitResult.isFailure) Text("Unable to read saved test cases.",
+                if (splitResult.isFailure) Text(stringResource(R.string.ui_cannot_read_cases),
                     color = SeqColors.Error, fontSize = 12.sp)
-                else if (cases.isEmpty()) Text("No test cases yet.", color = SeqColors.Muted, fontSize = 12.sp)
+                else if (cases.isEmpty()) Text(stringResource(R.string.ui_no_cases), color = SeqColors.Muted, fontSize = 12.sp)
                 cases.forEachIndexed { index, raw ->
                     val root = remember(raw) { runCatching { org.json.JSONObject(raw) }.getOrNull() }
                     val name = root?.optJSONObject("meta")?.optString("name").orEmpty()
@@ -915,9 +912,9 @@ internal fun SequmioDeveloperApp(
                             Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
                                 Text(name, fontWeight = FontWeight.SemiBold, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                                Text((if (manual) "Manual test · " else "Auto test · ") + duration, color = SeqColors.Muted, fontSize = 12.sp)
-                                if (!manual) Text("Automatic Timeout: " + timeout, color = SeqColors.Muted, fontSize = 12.sp)
-                                if (!caseValid) Text("Needs QA", color = SeqColors.Error, fontSize = 11.sp)
+                                Text((if (manual) stringResource(R.string.ui_manual_test) else stringResource(R.string.ui_auto_test)) + " · " + duration, color = SeqColors.Muted, fontSize = 12.sp)
+                                if (!manual) Text(stringResource(R.string.ui_auto_timeout_value, timeout), color = SeqColors.Muted, fontSize = 12.sp)
+                                if (!caseValid) Text(stringResource(R.string.ui_needs_qa), color = SeqColors.Error, fontSize = 11.sp)
                             }
                             SeqIconAction(Icons.Outlined.Edit, "Edit " + name,
                                 onClick = { onEditCase(form, index) }, enabled = editable && !editDetails)
@@ -944,11 +941,11 @@ internal fun SequmioDeveloperApp(
             }
         }
         if (published) {
-            SeqGlassButton("Unpublish", SeqColors.Error, onClick = { unpublishConfirm = true },
+            SeqGlassButton(stringResource(R.string.ui_unpublish), SeqColors.Error, onClick = { unpublishConfirm = true },
                 modifier = Modifier.fillMaxWidth(), enabled = editable && !editDetails,
                 icon = Icons.Outlined.VisibilityOff)
         } else if (form.packageName.isNotBlank() && initial.packageName == form.packageName) {
-            SeqGlassButton("Delete template", SeqColors.Error, onClick = { deleteTemplateConfirm = true },
+            SeqGlassButton(stringResource(R.string.ui_delete_template), SeqColors.Error, onClick = { deleteTemplateConfirm = true },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = editable && canDeleteTemplate && TemplateDeletionPolicy.canDelete(publicationStatus) &&
                     (!editDetails || edited == form),
@@ -957,39 +954,38 @@ internal fun SequmioDeveloperApp(
         Spacer(Modifier.height(12.dp))
     }
     if (caseTypeDialog) AlertDialog(onDismissRequest = { caseTypeDialog = false },
-        title = { Text("Add test case") },
+        title = { Text(stringResource(R.string.ui_add_case)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (form.appType == AppType.GAME) Text("Recommended: one Manual test. Most games do not expose individual UI elements to Android.", color = SeqColors.Muted, fontSize = 13.sp)
-                SeqGlassButton("Auto test", SeqColors.Primary, onClick = {
+                if (form.appType == AppType.GAME) Text(stringResource(R.string.final_game_recommendation), color = SeqColors.Muted, fontSize = 13.sp)
+                SeqGlassButton(stringResource(R.string.ui_auto_test), SeqColors.Primary, onClick = {
                     caseTypeDialog = false
                     recordingGuide = true
                 }, enabled = editable && canAddCases, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.PlayArrow)
-                Text(if (form.appType == AppType.GAME) "Record screen positions. QA confirms the result manually."
-                    else "Record actions and verify expected UI results.", color = SeqColors.Muted, fontSize = 12.sp)
-                SeqGlassButton("Manual test", SeqColors.Teal, onClick = {
+                Text(if (form.appType == AppType.GAME) stringResource(R.string.ui_record_positions_info) else stringResource(R.string.ui_record_actions_info), color = SeqColors.Muted, fontSize = 12.sp)
+                SeqGlassButton(stringResource(R.string.ui_manual_test), SeqColors.Teal, onClick = {
                     caseTypeDialog = false
                     manualDurationDialog = true
                 }, enabled = editable && canAddCases, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Timer)
-                Text("Let testers interact with your app for a specified duration.", color = SeqColors.Muted, fontSize = 12.sp)
+                Text(stringResource(R.string.ui_manual_duration_info), color = SeqColors.Muted, fontSize = 12.sp)
             }
-        }, confirmButton = { SeqDialogButton(secondary = true, onClick = { caseTypeDialog = false }) { Text("Cancel") } })
+        }, confirmButton = { SeqDialogButton(secondary = true, onClick = { caseTypeDialog = false }) { Text(stringResource(R.string.ui_cancel)) } })
     if (recordingGuide) AlertDialog(onDismissRequest = { recordingGuide = false },
-        title = { Text(if (form.appType == AppType.GAME) "Record a game test" else "Record an app test") },
+        title = { Text(if (form.appType == AppType.GAME) stringResource(R.string.ui_record_game_test) else stringResource(R.string.ui_record_app_test)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (form.appType == AppType.GAME) {
-                    Text("Games usually draw their own UI. Sequmio can record screen positions, not individual game buttons.")
-                    Text("1. Tap Pick position.\n2. Tap the game button you want to record.\n3. Repeat for each button, then tap Stop.")
-                    Text("You can add more actions in the editor. QA will confirm the result manually. A single Manual test is recommended.", color = SeqColors.Muted, fontSize = 13.sp)
+                    Text(stringResource(R.string.final_game_record_hint))
+                    Text(stringResource(R.string.final_game_record_steps))
+                    Text(stringResource(R.string.final_game_manual_hint), color = SeqColors.Muted, fontSize = 13.sp)
                 } else {
-                    Text("Use your app normally. Sequmio records supported taps and actions.")
-                    Text("To check a result, tap Pick Element, select a visible button or text, and choose what to verify.")
-                    Text("Tap Stop when finished. You can add or edit steps in the editor.", color = SeqColors.Muted, fontSize = 13.sp)
+                    Text(stringResource(R.string.final_app_record_hint))
+                    Text(stringResource(R.string.final_pick_check_hint))
+                    Text(stringResource(R.string.final_record_stop_hint), color = SeqColors.Muted, fontSize = 13.sp)
                 }
             }
-        }, confirmButton = { SeqDialogButton(onClick = { recordingGuide = false; onRecord(form) }) { Text("Start recording") } },
-        dismissButton = { SeqDialogButton(secondary = true, onClick = { recordingGuide = false }) { Text("Cancel") } })
+        }, confirmButton = { SeqDialogButton(onClick = { recordingGuide = false; onRecord(form) }) { Text(stringResource(R.string.ui_start_recording)) } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = { recordingGuide = false }) { Text(stringResource(R.string.ui_cancel)) } })
     if (manualDurationDialog) ManualTestDurationDialog(1, "Manual test", onCancel = { manualDurationDialog = false },
         onConfirm = { minutes ->
             require(editable && canAddCases && !editDetails && detailsReady && cases.size < 12) { "Cannot add test case now." }
@@ -1008,7 +1004,7 @@ internal fun SequmioDeveloperApp(
         })
     if (requirementsOpen) {
         AlertDialog(onDismissRequest = { requirementsOpen = false },
-            title = { Text("Publishing requirements") },
+            title = { Text(stringResource(R.string.ui_publish_requirements)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1028,11 +1024,11 @@ internal fun SequmioDeveloperApp(
                     }
                     errors.forEach { Text("• " + it, color = SeqColors.Muted, fontSize = 12.sp) }
                 }
-            }, confirmButton = { SeqDialogButton(onClick = { requirementsOpen = false }) { Text("Close") } })
+            }, confirmButton = { SeqDialogButton(onClick = { requirementsOpen = false }) { Text(stringResource(R.string.ui_close)) } })
     }
     if (detailErrors.isNotEmpty()) {
         AlertDialog(onDismissRequest = { detailErrors = emptyList() },
-            title = { Text("App details incomplete") },
+            title = { Text(stringResource(R.string.ui_app_details_incomplete)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 detailErrors.forEach { Text("• " + it, color = SeqColors.Error, fontSize = 13.sp) }
@@ -1042,8 +1038,8 @@ internal fun SequmioDeveloperApp(
     }
     if (unpublishConfirm) {
         AlertDialog(onDismissRequest = { unpublishConfirm = false },
-            title = { Text("Unpublish app?") },
-            text = { Text("Your app will be hidden from Community. Existing QA reports and local test cases are retained.") },
+            title = { Text(stringResource(R.string.ui_unpublish_question)) },
+            text = { Text(stringResource(R.string.ui_unpublish_info)) },
             confirmButton = { SeqDialogButton(destructive = true, onClick = {
                 unpublishConfirm = false
                 scope.launch {
@@ -1058,13 +1054,13 @@ internal fun SequmioDeveloperApp(
                         notice = "Unpublish failed: " + (error.message ?: "unknown")
                     } finally { busy = false }
                 }
-            }) { Text("Unpublish", color = SeqColors.Error) } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { unpublishConfirm = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.ui_unpublish), color = SeqColors.Error) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { unpublishConfirm = false }) { Text(stringResource(R.string.ui_cancel)) } })
     }
     if (deleteTemplateConfirm) {
         val cloudBacked = publicationStatus == "draft"
         AlertDialog(onDismissRequest = { deleteTemplateConfirm = false },
-            title = { Text("Delete template?") },
+            title = { Text(stringResource(R.string.ui_delete_template_question)) },
             text = { Text("Delete " + form.appName + " (" + form.packageName +
                 ") and its local test cases? This cannot be undone. " +
                 (if (cloudBacked) "The unpublished listing will be archived in your account. Existing QA reports and published version history are retained."
@@ -1087,22 +1083,22 @@ internal fun SequmioDeveloperApp(
                         notice = "Delete failed: " + (error.message ?: error.javaClass.simpleName)
                     } finally { busy = false }
                 }
-            }) { Text("Delete", color = SeqColors.Error) } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteTemplateConfirm = false }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.ui_delete), color = SeqColors.Error) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteTemplateConfirm = false }) { Text(stringResource(R.string.ui_cancel)) } })
     }
     if (deleteCase in cases.indices) {
         val index = deleteCase
         AlertDialog(onDismissRequest = { deleteCase = -1 },
-            title = { Text("Delete test case?") },
-            text = { Text("This removes the selected case from your local draft.") },
+            title = { Text(stringResource(R.string.ui_delete_case_question)) },
+            text = { Text(stringResource(R.string.ui_delete_case_info)) },
             confirmButton = { SeqDialogButton(destructive = true, onClick = {
                 val remaining = cases.filterIndexed { i, _ -> i != index }
                 form = form.copy(scenarioJson = if (remaining.isEmpty()) "" else ScenarioCodec.compose(remaining))
                 onSave(form)
                 deleteCase = -1
                 notice = "Test case deleted."
-            }) { Text("Delete", color = SeqColors.Error) } },
-            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteCase = -1 }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.ui_delete), color = SeqColors.Error) } },
+            dismissButton = { SeqDialogButton(secondary = true, onClick = { deleteCase = -1 }) { Text(stringResource(R.string.ui_cancel)) } })
     }
 }
 
@@ -1114,20 +1110,20 @@ internal fun ManualTestDurationDialog(initialMinutes: Int, title: String, onCanc
     AlertDialog(onDismissRequest = onCancel, title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Required manual testing duration per daily run")
+                Text(stringResource(R.string.ui_manual_daily_duration))
                 for (value in 1..5) {
                     Row(Modifier.fillMaxWidth().clickable { minutes = value }, verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = minutes == value, onClick = { minutes = value })
                         Text(if (value == 1) "1 minute" else "$value minutes")
                     }
                 }
-                Text("The timer counts foreground time. Testers interact manually; no automatic UI verification.", color = SeqColors.Muted, fontSize = 12.sp)
-                if (error.isNotBlank()) Text(error, color = SeqColors.Error, fontSize = 12.sp)
+                Text(stringResource(R.string.ui_manual_foreground_info), color = SeqColors.Muted, fontSize = 12.sp)
+                if (error.isNotBlank()) Text(localizedNotice(error), color = SeqColors.Error, fontSize = 12.sp)
             }
         }, confirmButton = { SeqDialogButton(onClick = {
             runCatching { onConfirm(minutes) }.onFailure { error = it.message ?: "Unable to save manual test" }
-        }) { Text("Save") } },
-        dismissButton = { SeqDialogButton(secondary = true, onClick = onCancel) { Text("Cancel") } })
+        }) { Text(stringResource(R.string.ui_save)) } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = onCancel) { Text(stringResource(R.string.ui_cancel)) } })
 }
 
 @Composable

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Ejecuta pruebas de apps iniciadas por el usuario mediante la accesibilidad de Android. Durante las pruebas puede inspeccionar elementos visibles de la interfaz y ejecutar acciones configuradas. Consulta el aviso completo en Sequmio.</string>
+</resources>

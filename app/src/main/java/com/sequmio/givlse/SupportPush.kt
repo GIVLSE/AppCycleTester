@@ -78,7 +78,7 @@ internal object SupportPush {
                     Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Support messages", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, AppLanguage.activityContext(context).getString(R.string.final_support_channel), NotificationManager.IMPORTANCE_HIGH))
             if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val unseen = snapshot.documents.mapNotNull { doc ->
@@ -93,8 +93,8 @@ internal object SupportPush {
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             manager.notify(ID, NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("Sequmio Support")
-                .setContentText("New support message. Open the app to reply.")
+                .setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle(AppLanguage.activityContext(context).getString(R.string.extra_support_name))
+                .setContentText(AppLanguage.activityContext(context).getString(R.string.final_new_support_message))
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true).setContentIntent(open).build())
             val edit = prefs.edit()

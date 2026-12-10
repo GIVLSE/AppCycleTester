@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -89,9 +91,9 @@ internal fun SequmioAccessSetup(
     val manufacturer = Build.MANUFACTURER.lowercase(java.util.Locale.ROOT)
     val miui = manufacturer in setOf("xiaomi", "redmi", "poco")
     val manualPath = when (manufacturer) {
-        "samsung" -> "Installed apps → Sequmio Runner"
-        "xiaomi", "redmi", "poco" -> "Downloaded apps → Sequmio Runner"
-        else -> "Downloaded / Installed apps → Sequmio Runner"
+        "samsung" -> stringResource(R.string.extra_installed_path)
+        "xiaomi", "redmi", "poco" -> stringResource(R.string.extra_downloaded_path)
+        else -> stringResource(R.string.extra_either_path)
     }
 
     Column(
@@ -99,27 +101,27 @@ internal fun SequmioAccessSetup(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SeqTopBar("Permissions", onBack)
+        SeqTopBar(stringResource(R.string.loc_permissions), onBack)
 
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        PermissionHeading("1. Your consent",
-                            "Required before using Runner and automation features.")
-                        SeqTextButton(onClick = { showConsent = true }) { Text("Full consent text") }
+                        PermissionHeading(stringResource(R.string.loc_consent_heading),
+                            stringResource(R.string.loc_consent_required))
+                        SeqTextButton(onClick = { showConsent = true }) { Text(stringResource(R.string.loc_full_consent)) }
                     }
-                    PermissionSwitch(consent, if (consent) null else ({ showConsent = true }), "Your consent")
+                    PermissionSwitch(consent, if (consent) null else ({ showConsent = true }), stringResource(R.string.loc_your_consent))
                 }
             }
         }
 
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PermissionHeading("2. Android Accessibility", "If Runner is not visible, open:")
+                PermissionHeading(stringResource(R.string.loc_android_access_heading), stringResource(R.string.loc_runner_not_visible))
                 Text(manualPath, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 PermissionAction(
-                    if (systemEnabled) "Sequmio Runner enabled" else "Enable Sequmio Runner",
+                    if (systemEnabled) stringResource(R.string.loc_runner_enabled) else stringResource(R.string.loc_enable_runner),
                     if (systemEnabled) PermissionGreen else PermissionRed,
                     if (systemEnabled) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
                     onClick = onAccessibility, enabled = consent
@@ -128,19 +130,19 @@ internal fun SequmioAccessSetup(
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(SeqColors.CardRaised).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Runner status", modifier = Modifier.weight(1f),
+                    Text(stringResource(R.string.loc_runner_status_lower), modifier = Modifier.weight(1f),
                         color = SeqColors.Muted, fontSize = 13.sp)
-                    Text(if (active) "Active" else "Not active", fontWeight = FontWeight.SemiBold,
+                    Text(if (active) stringResource(R.string.loc_active) else stringResource(R.string.loc_not_active), fontWeight = FontWeight.SemiBold,
                         color = if (active) PermissionGreen else PermissionRed, fontSize = 14.sp)
                 }
-                if (!consent) Text("Provide consent first.", color = SeqColors.Muted, fontSize = 12.sp)
+                if (!consent) Text(stringResource(R.string.loc_consent_first), color = SeqColors.Muted, fontSize = 12.sp)
                 if (consent && systemEnabled && !active) {
-                    SeqTextButton(onClick = onRetryConnection) { Text("Retry connection") }
+                    SeqTextButton(onClick = onRetryConnection) { Text(stringResource(R.string.ui_retry_connection)) }
                 }
                 if (!systemEnabled && consent && Build.VERSION.SDK_INT >= 33) {
-                    Text("Manual APK only: if access is blocked, allow restricted settings in App info.",
+                    Text(stringResource(R.string.loc_manual_apk_info),
                         color = SeqColors.Muted, fontSize = 12.sp)
-                    SeqTextButton(onClick = onAppInfo) { Text("App info (manual APK only)") }
+                    SeqTextButton(onClick = onAppInfo) { Text(stringResource(R.string.loc_manual_app_info)) }
                 }
             }
         }
@@ -148,9 +150,9 @@ internal fun SequmioAccessSetup(
         SeqCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PermissionHeading("3. Notifications", "Show Runner status and quick actions. Tap to manage.")
+                    PermissionHeading(stringResource(R.string.loc_notifications_heading), stringResource(R.string.loc_notifications_info))
                 }
-                PermissionSwitch(notificationsGranted, onNotifications, "Notifications")
+                PermissionSwitch(notificationsGranted, onNotifications, stringResource(R.string.loc_notifications))
             }
         }
 
@@ -158,29 +160,29 @@ internal fun SequmioAccessSetup(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PermissionHeading("4. Automatic return", "Optional. Reopen Sequmio after a run.")
+                        PermissionHeading(stringResource(R.string.loc_return_heading), stringResource(R.string.loc_return_info))
                     }
-                    PermissionSwitch(returnStatus == ResultReturnStatus.CONFIRMED, onAppInfo, "Automatic return")
+                    PermissionSwitch(returnStatus == ResultReturnStatus.CONFIRMED, onAppInfo, stringResource(R.string.loc_automatic_return))
                 }
                 Text(when (returnStatus) {
-                    ResultReturnStatus.CONFIRMED -> "Confirmed by last run"
-                    ResultReturnStatus.NOT_OBSERVED -> "Return not observed"
-                    ResultReturnStatus.UNKNOWN -> "Not verified yet"
+                    ResultReturnStatus.CONFIRMED -> stringResource(R.string.loc_return_confirmed)
+                    ResultReturnStatus.NOT_OBSERVED -> stringResource(R.string.loc_return_unobserved)
+                    ResultReturnStatus.UNKNOWN -> stringResource(R.string.loc_return_unknown)
                 }, color = when (returnStatus) {
                     ResultReturnStatus.CONFIRMED -> PermissionGreen
                     ResultReturnStatus.NOT_OBSERVED -> PermissionRed
                     ResultReturnStatus.UNKNOWN -> SeqColors.Muted
                 }, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 if (miui) {
-                    Text("App info → Other permissions", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Open new windows while running in the background",
+                    Text(stringResource(R.string.loc_app_other_permissions), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(stringResource(R.string.loc_background_windows),
                         fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SeqColors.Text)
                 }
-                Text("Switch opens App info. Status reflects the last test run.",
+                Text(stringResource(R.string.loc_switch_app_info),
                     color = SeqColors.Muted, fontSize = 12.sp)
                 if (returnStatus != ResultReturnStatus.CONFIRMED) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show Runner recommendation", modifier = Modifier.weight(1f),
+                        Text(stringResource(R.string.loc_show_recommendation), modifier = Modifier.weight(1f),
                             color = SeqColors.Muted, fontSize = 12.sp)
                         Switch(checked = !returnHintDismissed,
                             onCheckedChange = { onReturnHintDismissed(!it) },
@@ -192,40 +194,28 @@ internal fun SequmioAccessSetup(
 
         SeqCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PermissionHeading("5. Screen timeout", "Prevent the screen from turning off during long tests.")
-                PermissionAction("Open Android screen timeout settings", SeqColors.Primary,
+                PermissionHeading(stringResource(R.string.loc_timeout_heading), stringResource(R.string.loc_timeout_info))
+                PermissionAction(stringResource(R.string.loc_open_timeout_settings), SeqColors.Primary,
                     Icons.Outlined.PhoneAndroid, onDisplaySettings)
             }
         }
     }
     if (showConsent) {
         AlertDialog(onDismissRequest = { showConsent = false },
-            title = { Text("Accessibility consent") },
+            title = { Text(stringResource(R.string.loc_access_consent)) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Sequmio uses Accessibility to launch selected apps, detect active " +
-                        "windows and perform user-approved automated UI tests. While " +
-                        "a scenario runs, Sequmio can inspect visible UI text, view IDs, " +
-                        "and accessibility descriptions, and perform taps, swipes, Back " +
-                        "and predefined text input. A scripted clipboard step may replace the clipboard with test text configured by the scenario author; Sequmio does not read existing clipboard contents. It never auto-approves permission dialogs. " +
-                        "An optional movable indicator shows the test mode and progress over the selected app only during a run.",
+                    stringResource(R.string.extra_access_disclosure_run),
                     color = SeqColors.Muted, fontSize = 14.sp
                 )
                 Text(
-                    "You can also explicitly start a local UI recorder for your own " +
-                        "app. It captures event selectors and approximate scroll actions " +
-                        "as editable scenario steps; text input is saved as a placeholder " +
-                        "instead of collecting the characters typed. Password fields are " +
-                        "excluded. The recorder stores no raw touches, screenshots or video. " +
-                        "Separately, optional Screenshot Evidence can capture a failed test's app window " +
-                        "only with additional explicit consent to automatic transfer to the tested app developer. " +
-                        "You decide whether to publish the edited scenario to Firebase.",
+                    stringResource(R.string.extra_access_disclosure_record),
                     color = SeqColors.Muted, fontSize = 14.sp
                 )
 
-                    if (!consent) Text("I understand this access and agree to its use for testing.",
+                    if (!consent) Text(stringResource(R.string.loc_access_understand),
                         fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             },
@@ -233,11 +223,11 @@ internal fun SequmioAccessSetup(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!consent) {
                         SeqDialogButton(secondary = true, onClick = { showConsent = false },
-                            modifier = Modifier.weight(1f)) { Text("Cancel") }
+                            modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ui_cancel)) }
                         SeqDialogButton(onClick = { onConsent(); showConsent = false },
-                            modifier = Modifier.weight(1f)) { Text("Agree") }
+                            modifier = Modifier.weight(1f)) { Text(stringResource(R.string.loc_agree)) }
                     } else SeqDialogButton(onClick = { showConsent = false },
-                        modifier = Modifier.fillMaxWidth()) { Text("Close") }
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_close)) }
                 }
             })
     }

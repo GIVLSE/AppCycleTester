@@ -1,5 +1,8 @@
 package com.sequmio.givlse.runner
 
+import com.sequmio.givlse.AppLanguage
+import com.sequmio.givlse.R
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -59,8 +62,8 @@ class RunnerForegroundService : Service() {
         try {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(
-                CHANNEL, "Active Sequmio QA runs", NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Active tests and Stop control." })
+                CHANNEL, AppLanguage.activityContext(this@RunnerForegroundService).getString(R.string.extra_active_channel), NotificationManager.IMPORTANCE_LOW
+            ).apply { description = AppLanguage.activityContext(this@RunnerForegroundService).getString(R.string.extra_active_channel_desc) })
             val type = if (Build.VERSION.SDK_INT >= 34)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
             if (Build.VERSION.SDK_INT >= 29)
@@ -90,12 +93,12 @@ class RunnerForegroundService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Sequmio test running")
-            .setContentText("QA session active. Tap to view or stop.")
+            .setContentTitle(AppLanguage.activityContext(this@RunnerForegroundService).getString(R.string.extra_test_running))
+            .setContentText(AppLanguage.activityContext(this@RunnerForegroundService).getString(R.string.extra_qa_active))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, AppLanguage.activityContext(this).getString(R.string.ui_stop), stop)
             .build()
     }
 

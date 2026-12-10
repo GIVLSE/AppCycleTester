@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Android erişilebilirliğini kullanarak kullanıcı tarafından başlatılan uygulama testlerini çalıştırır. Test sırasında hizmet görünür arayüz öğelerini inceleyebilir ve yapılandırılan eylemleri gerçekleştirebilir. Tam açıklamayı Sequmio içinde inceleyin.</string>
+</resources>

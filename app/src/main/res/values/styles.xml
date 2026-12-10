@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.Sequmio" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A1022</item>
         <item name="android:statusBarColor">#0D1424</item>
         <item name="android:navigationBarColor">#0D1424</item>
         <item name="android:windowLightStatusBar">false</item>

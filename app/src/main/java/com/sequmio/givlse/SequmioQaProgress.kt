@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -38,24 +40,24 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            SeqTopBar("My QA Progress",onBack)
-            Text("Account-synced testing activity for the last 14 calendar days. PASS and confirmed FAIL count as testing. This is not Google Play enrollment verification.", color=SeqColors.Muted,fontSize=12.sp)
+            SeqTopBar(stringResource(R.string.ui_my_qa_progress),onBack)
+            Text(stringResource(R.string.loc_progress_info), color=SeqColors.Muted,fontSize=12.sp)
         }
-        if (uid == null) item { Text("Sign in to view joined-app progress.",color=SeqColors.Muted) }
+        if (uid == null) item { Text(stringResource(R.string.loc_signin_progress),color=SeqColors.Muted) }
         else {
             item {
                 val status = remember(uid,revision) { store.syncStatus(uid) }
                 Text(status,color=SeqColors.Muted,fontSize=12.sp)
                 val lastSync = remember(uid,revision) { store.lastSync(uid) }
-                if(lastSync > 0) Text("Last successful sync: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync)),color=SeqColors.Muted,fontSize=11.sp)
-                SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid,forceRecovery=true) }) { Text("Sync progress") }
-                Text("Only your app IDs and testing dates are synced privately. Shared QA reports are optional and separate.",color=SeqColors.Muted,fontSize=11.sp)
+                if(lastSync > 0) Text(stringResource(R.string.audit_last_sync, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSync))),color=SeqColors.Muted,fontSize=11.sp)
+                SeqTextButton(onClick={ QaProgressSync.enqueue(context,uid,forceRecovery=true) }) { Text(stringResource(R.string.loc_sync_progress)) }
+                Text(stringResource(R.string.loc_progress_privacy),color=SeqColors.Muted,fontSize=11.sp)
             }
             item {
                 SeqCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text("Daily reminder",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                            Text(stringResource(R.string.loc_daily_reminder),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
                             Switch(checked=reminder,onCheckedChange={ value ->
                                 reminder=value; store.setEnabled(uid,value); QaReminderScheduler.reconcile(context)
                                 if (value && !notificationsGranted) requestNotifications()
@@ -65,14 +67,14 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                             TimePickerDialog(context,{ _,h,m ->
                                 minute=h*60+m;store.setMinute(uid,minute);QaReminderScheduler.reconcile(context)
                             },minute/60,minute%60,true).show()
-                        },enabled=reminder) { Text(String.format(Locale.ROOT,"Reminder time %02d:%02d",minute/60,minute%60)) }
-                        Text("Approximate local time; Android may delay delivery. Only if an installed joined app has not been tested today.",color=SeqColors.Muted,fontSize=11.sp)
-                        if (reminder && !notificationsGranted) SeqTextButton(onClick=requestNotifications) { Text("Allow notifications") }
+                        },enabled=reminder) { Text(stringResource(R.string.audit_reminder_time, String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60))) }
+                        Text(stringResource(R.string.loc_reminder_info),color=SeqColors.Muted,fontSize=11.sp)
+                        if (reminder && !notificationsGranted) SeqTextButton(onClick=requestNotifications) { Text(stringResource(R.string.loc_allow_notifications)) }
                     }
                 }
             }
-            if (joined == null) item { Text("Waiting for verified joined apps. Reopen App List or reconnect.",color=SeqColors.Muted,fontSize=12.sp) }
-            else if (joined.isEmpty()) item { Text("No joined published apps.",color=SeqColors.Muted) }
+            if (joined == null) item { Text(stringResource(R.string.loc_waiting_joined),color=SeqColors.Muted,fontSize=12.sp) }
+            else if (joined.isEmpty()) item { Text(stringResource(R.string.loc_no_joined_apps),color=SeqColors.Muted) }
             else items(joined,key={it.packageName}) { app ->
                 val days = remember(uid,app.packageName,revision,today) { store.days(uid,app.packageName) }
                 val count = dates.count { it in days }
@@ -80,7 +82,7 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                     Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(app.name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                            Text("$count / 14 days",color=SeqColors.Teal,fontSize=12.sp)
+                            Text(stringResource(R.string.audit_progress_days, count),color=SeqColors.Teal,fontSize=12.sp)
                         }
                         LinearProgressIndicator(progress={count/14f},modifier=Modifier.fillMaxWidth(),color=SeqColors.Teal)
                         dates.chunked(7).forEach { week ->
@@ -94,7 +96,7 @@ internal fun SequmioQaProgress(account: SequmioAccount, joined: List<PublishedAp
                                 }
                             }
                         }
-                        Text(if(today.toString() in days) "Tested today" else if(installed.none { it.packageName == app.packageName }) "Not installed" else "Not tested today",fontSize=12.sp,color=if(today.toString() in days) SeqColors.Success else SeqColors.Muted)
+                        Text(if(today.toString() in days) stringResource(R.string.loc_tested_today) else if(installed.none { it.packageName == app.packageName }) stringResource(R.string.ui_not_installed) else stringResource(R.string.loc_not_tested_today),fontSize=12.sp,color=if(today.toString() in days) SeqColors.Success else SeqColors.Muted)
                     }
                 }
             }

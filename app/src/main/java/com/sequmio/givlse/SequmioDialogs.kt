@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,13 +94,13 @@ internal fun SequmioDurationDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Execution mode")
+                Text(stringResource(R.string.ui_execution_mode))
                 if (!target.scenarioJson.isNullOrBlank() && parsed.isFailure)
-                    Text("Test cases invalid: " + (parsed.exceptionOrNull()?.message ?: "Review source scenario"),
+                    Text(stringResource(R.string.audit_invalid_cases, parsed.exceptionOrNull()?.message ?: stringResource(R.string.audit_review_source)),
                         color = SeqColors.Error, fontSize = 12.sp)
-                listOf(ExecutionMode.FIXED_DURATION to "Manual Test",
-                    ExecutionMode.RUN_TEST_CASES to "Run Test Cases",
-                    ExecutionMode.LOOP_TEST_CASES to "Loop Test Cases").forEach { (option, label) ->
+                listOf(ExecutionMode.FIXED_DURATION to stringResource(R.string.extra_manual_mode),
+                    ExecutionMode.RUN_TEST_CASES to stringResource(R.string.extra_run_cases),
+                    ExecutionMode.LOOP_TEST_CASES to stringResource(R.string.extra_loop_cases)).forEach { (option, label) ->
                     val available = option == ExecutionMode.FIXED_DURATION || cases.isNotEmpty()
                     Row(Modifier.fillMaxWidth().clickable(enabled = available) { mode = option },
                         verticalAlignment = Alignment.CenterVertically) {
@@ -115,32 +117,31 @@ internal fun SequmioDurationDialog(
                             })
                             Column {
                                 Text(spec.name + " v" + spec.version, fontSize = 13.sp)
-                                Text("Estimated Duration: " + targetTimeLabel(spec.totalDurationSec), fontSize = 12.sp)
-                                Text("Timeout: " + targetTimeLabel(ExecutionPolicy.timeout(spec.totalDurationSec,
-                                    if (auto) 0 else timeout ?: 300)), fontSize = 12.sp)
+                                Text(stringResource(R.string.audit_estimated_value, targetTimeLabel(spec.totalDurationSec)), fontSize = 12.sp)
+                                Text(stringResource(R.string.audit_timeout_value, targetTimeLabel(ExecutionPolicy.timeout(spec.totalDurationSec, if (auto) 0 else timeout ?: 300))), fontSize = 12.sp)
                             }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic timeout", Modifier.weight(1f))
+                        Text(stringResource(R.string.ui_auto_timeout), Modifier.weight(1f))
                         Switch(checked = auto, onCheckedChange = { auto = it })
                     }
                     if (!auto) OutlinedTextField(value = manual,
                         onValueChange = { manual = it.filter(Char::isDigit).take(5) },
-                        label = { Text("Timeout per case (seconds)") },
+                        label = { Text(stringResource(R.string.extra_timeout_case)) },
                         isError = timeout == null || timeout !in 1..14430, singleLine = true)
                     Text(if (mode == ExecutionMode.RUN_TEST_CASES)
-                        "Proceed immediately when the selected cases finish."
-                        else "No new case starts after the duration. The last case may finish.",
+                        stringResource(R.string.extra_immediate_next)
+                        else stringResource(R.string.extra_no_new_case),
                         color = SeqColors.Muted, fontSize = 12.sp)
                 }
                 if (mode == ExecutionMode.FIXED_DURATION) {
-                    Text("Test the app manually during the allotted time. Sequmio opens it and moves to the next app when the timer ends; no scripted test steps are executed.", color = SeqColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.extra_manual_mode_info), color = SeqColors.Muted, fontSize = 12.sp)
                 }
                 if (mode != ExecutionMode.RUN_TEST_CASES) {
-                Text(if (mode == ExecutionMode.FIXED_DURATION) "Manual test time" else "Foreground time for this app")
+                Text(if (mode == ExecutionMode.FIXED_DURATION) stringResource(R.string.extra_manual_time) else stringResource(R.string.extra_foreground_time))
                 Text(targetTimeLabel(seconds), fontSize = 24.sp, color = SeqColors.Teal)
-                Text("Minutes", color = SeqColors.Muted)
+                Text(stringResource(R.string.ui_minutes), color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SeqTextButton(onClick = { adjust(-60) }, enabled = seconds > 60) {
                         Text("− 1m")
@@ -150,7 +151,7 @@ internal fun SequmioDurationDialog(
                         Text("+ 1m")
                     }
                 }
-                Text("Seconds", color = SeqColors.Muted)
+                Text(stringResource(R.string.ui_seconds), color = SeqColors.Muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SeqTextButton(onClick = { adjust(-1) }, enabled = seconds > 1) {
                         Text("− 1s")
@@ -160,7 +161,7 @@ internal fun SequmioDurationDialog(
                         Text("+ 1s")
                     }
                 }
-                Text("Range: 1 second – 120 minutes", color = SeqColors.Muted, fontSize = 12.sp)
+                Text(stringResource(R.string.extra_duration_range), color = SeqColors.Muted, fontSize = 12.sp)
                 }
             }
         },
@@ -170,7 +171,7 @@ internal fun SequmioDurationDialog(
             onClick = { onSave(target.copy(durationSeconds = seconds, executionMode = mode,
                 scenarioTimeoutSeconds = if (auto) 0 else timeout?.coerceIn(1, 14430) ?: 0,
                 selectedCaseKeys = if (selectedKeys == allKeys.toSet()) null else allKeys.filter { it in selectedKeys })) }
-        ) { Text("Save") } },
-        dismissButton = { SeqDialogButton(secondary = true, onClick = onDismiss) { Text("Cancel") } }
+        ) { Text(stringResource(R.string.ui_save)) } },
+        dismissButton = { SeqDialogButton(secondary = true, onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } }
     )
 }

@@ -1,5 +1,7 @@
 package com.sequmio.givlse
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,11 +41,11 @@ internal fun SequmioSuiteManager(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        SeqTopBar("Test Suites", onBack)
-        Text(if (initial.appType == com.sequmio.givlse.data.AppType.GAME) "Game playback uses actions and a tester verdict; manual tests are recommended." else "Automated tests need a verification; manual tests use a required foreground duration.",
+        SeqTopBar(stringResource(R.string.loc_test_suites), onBack)
+        Text(if (initial.appType == com.sequmio.givlse.data.AppType.GAME) stringResource(R.string.loc_game_suite_info) else stringResource(R.string.loc_auto_suite_info),
             color = SeqColors.Muted, fontSize = 13.sp)
-        Text("Cases " + cases.size + "/12", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        SeqPrimaryButton("+ Create test case", onClick = {
+        Text(stringResource(R.string.final_suite_cases, cases.size), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        SeqPrimaryButton(stringResource(R.string.loc_create_case_plus), onClick = {
             if (cases.size < 12 && initial.packageName.isNotBlank()) {
                 val raw = if (initial.appType == com.sequmio.givlse.data.AppType.GAME)
                     ScenarioCodec.manualCase(initial.packageName, "Manual Test " + (cases.size + 1), 1)
@@ -58,9 +60,8 @@ internal fun SequmioSuiteManager(
         if (cases.isEmpty()) {
             SeqCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Start with a Smoke test", fontWeight = FontWeight.SemiBold)
-                    Text("Example: launch your app, tap the main action and assert that " +
-                        "the expected screen or text is visible.",
+                    Text(stringResource(R.string.loc_start_smoke), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.final_suite_example),
                         color = SeqColors.Muted, fontSize = 13.sp)
                 }
             }
@@ -106,9 +107,9 @@ internal fun SequmioSuiteManager(
                         if (validated) " · Valid" else " · Needs verification step",
                         color = if (validated) SeqColors.Success else SeqColors.Error,
                         fontSize = 12.sp)
-                    if (completed) Text("Local PASS verified for this scenario version",
+                    if (completed) Text(stringResource(R.string.loc_local_pass_verified),
                         color = SeqColors.Success, fontSize = 12.sp)
-                    SeqTextButton(onClick = { onEdit(index) }) { Text("Edit test case →") }
+                    SeqTextButton(onClick = { onEdit(index) }) { Text(stringResource(R.string.loc_edit_case_arrow)) }
                     if (!manual && spec.getOrNull()?.gamePlayback != true && initial.appType != com.sequmio.givlse.data.AppType.GAME && suite != "REGRESSION") {
                         SeqTextButton(
                             onClick = {
@@ -122,17 +123,15 @@ internal fun SequmioSuiteManager(
                                 })
                             },
                             enabled = completed
-                        ) { Text("Approve for Regression") }
+                        ) { Text(stringResource(R.string.loc_approve_regression)) }
                     }
                     SeqTextButton(onClick = {
                         persist(cases.toMutableList().apply { removeAt(index) })
-                    }) { Text("Delete test case", color = SeqColors.Error) }
+                    }) { Text(stringResource(R.string.loc_delete_case), color = SeqColors.Error) }
                 }
             }
         }
-        Text("Smoke: basic critical paths. Feature: new behavior under test. " +
-            "Regression: a reviewed scenario with at least one local PASS. " +
-            "An edited regression scenario should be revalidated before use.",
+        Text(stringResource(R.string.final_suite_explanation),
             color = SeqColors.Muted, fontSize = 12.sp)
     }
 }

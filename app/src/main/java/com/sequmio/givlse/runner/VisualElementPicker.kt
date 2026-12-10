@@ -1,5 +1,8 @@
 package com.sequmio.givlse.runner
 
+import com.sequmio.givlse.AppLanguage
+import com.sequmio.givlse.R
+
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
@@ -108,7 +111,7 @@ internal class VisualElementPicker(
         textSize = 20f
         setTextColor(Color.rgb(56, 220, 205))
         gravity = Gravity.CENTER
-        contentDescription = "Drag to move picker"
+        contentDescription = AppLanguage.activityContext(service).getString(R.string.extra_drag_picker)
         minHeight = dp(44)
         var lastX = 0f
         var lastY = 0f
@@ -188,13 +191,13 @@ internal class VisualElementPicker(
     fun startNavigation(): String? = try {
         val root = panel()
         val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val status = label(if (positionOnly) "Navigate · drag to move" else "Choose on screen · drag to move")
+        val status = label(if (positionOnly) AppLanguage.activityContext(service).getString(R.string.extra_navigate_drag) else AppLanguage.activityContext(service).getString(R.string.extra_choose_drag))
         root.addView(status)
         row.addView(grip { dx, dy -> moveNavigation(root, dx, dy) }, LinearLayout.LayoutParams(dp(28), dp(44)))
-        row.addView(button(if (positionOnly) "Pick position" else "Pick Element") {
-            if (!showSelection() && !finished) status.text = "Open " + app.label + " and try again."
+        row.addView(button(if (positionOnly) AppLanguage.activityContext(service).getString(R.string.extra_pick_position) else AppLanguage.activityContext(service).getString(R.string.extra_pick_element)) {
+            if (!showSelection() && !finished) status.text = AppLanguage.activityContext(service).getString(R.string.extra_open_retry, app.label)
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
+        row.addView(button(AppLanguage.activityContext(service).getString(R.string.ui_cancel)) { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
         root.addView(row)
         attach(root, false)
         service.startActivity(Intent.makeMainActivity(ComponentName(app.packageName, app.activityClass))
@@ -328,26 +331,26 @@ internal class VisualElementPicker(
                         (options.parent as? View)?.visibility = View.VISIBLE
                         val element = picked
                         options.addView(label(if (element == null) {
-                            if (positionOnly) "Choose a point inside " + app.label else "No accessible element here. Try another."
-                        } else if (positionOnly) "Selected position: " + (element.x * 100).toInt() + "%, " + (element.y * 100).toInt() + "%"
-                        else "Selected: " + element.label))
+                            if (positionOnly) AppLanguage.activityContext(service).getString(R.string.extra_point_inside, app.label) else AppLanguage.activityContext(service).getString(R.string.extra_no_element)
+                        } else if (positionOnly) AppLanguage.activityContext(service).getString(R.string.extra_selected_position, (element.x * 100).toInt(), (element.y * 100).toInt())
+                        else AppLanguage.activityContext(service).getString(R.string.extra_selected_value, element.label)))
                         if (element != null) {
                             if (verification) {
                                 if (!element.hasSelector()) {
-                                    options.addView(label("No unique accessible selector. Choose another element."))
+                                    options.addView(label(AppLanguage.activityContext(service).getString(R.string.extra_no_unique_selector)))
                                 } else {
-                                    options.addView(button("Element is visible") { complete(element, "ASSERT_EXISTS") })
-                                    if (element.canCheckText()) options.addView(button("Text equals: " + element.expectedText.take(45)) {
+                                    options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_element_visible)) { complete(element, "ASSERT_EXISTS") })
+                                    if (element.canCheckText()) options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_text_equals, element.expectedText.take(45))) {
                                         complete(element, "ASSERT_TEXT")
                                     })
-                                    options.addView(button("Element is enabled") { complete(element, "ASSERT_ENABLED") })
-                                    options.addView(button("Screen marker is visible") { complete(element, "ASSERT_SCREEN") })
+                                    options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_element_enabled)) { complete(element, "ASSERT_ENABLED") })
+                                    options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_marker_visible)) { complete(element, "ASSERT_SCREEN") })
                                 }
-                            } else if (positionOnly) options.addView(button("Use selected position") {
+                            } else if (positionOnly) options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_use_position)) {
                                 val metrics = service.resources.displayMetrics
                                 val checked = positionAt((element.x * metrics.widthPixels).toFloat(), (element.y * metrics.heightPixels).toFloat())
                                 if (checked == null) cancel() else complete(element, null)
-                            }) else options.addView(button("Use selected element") { complete(element, null) })
+                            }) else options.addView(button(AppLanguage.activityContext(service).getString(R.string.extra_use_element)) { complete(element, null) })
                         }
                         controls.post { moveControls(0, 0) }
                     }
@@ -357,8 +360,8 @@ internal class VisualElementPicker(
             frame.addView(canvas, FrameLayout.LayoutParams(-1, -1))
             val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             row.addView(grip { dx, dy -> moveControls(dx, dy) }, LinearLayout.LayoutParams(dp(28), dp(44)))
-            row.addView(label(if (positionOnly) "Tap a screen point" else "Tap an element"), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("Cancel") { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
+            row.addView(label(if (positionOnly) AppLanguage.activityContext(service).getString(R.string.extra_tap_point) else AppLanguage.activityContext(service).getString(R.string.extra_tap_element)), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button(AppLanguage.activityContext(service).getString(R.string.ui_cancel)) { cancel() }, LinearLayout.LayoutParams(dp(68), dp(44)))
             controls.addView(row)
             options = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
             // Bound expanded verification controls in landscape; the grip and Cancel stay visible.
