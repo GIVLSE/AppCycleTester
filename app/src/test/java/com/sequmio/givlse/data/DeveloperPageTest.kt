@@ -68,6 +68,27 @@ class DeveloperPageTest {
         assertTrue(repaired.conflicts.isEmpty())
         assertEquals(local, mergeOwnedDraft(local, remote, remote).draft)
     }
+    @Test fun migratedGameRecordingCanBeSavedWithoutExpectedResult() {
+        val root = org.json.JSONObject(ScenarioCodec.starter(valid.packageName))
+        val steps = org.json.JSONArray()
+        repeat(12) { index ->
+            steps.put(SmartScenarioSteps.replacePosition(
+                SmartScenarioSteps.newStep(SmartScenarioSteps.TAP_POSITION),
+                (index + 1) / 13.0, .5))
+        }
+        root.put("steps", steps)
+        val local = valid.copy(scenarioJson = root.toString())
+        val remote = valid.copy(appType = AppType.GAME)
+        val migrated = mergeOwnedDraft(local, remote, remote, repairLegacyGameType = true).draft
+        assertEquals(local.scenarioJson, migrated.scenarioJson)
+        val edited = ScenarioCodec.prepareEditedCase(
+            org.json.JSONObject(migrated.scenarioJson), migrated.packageName, migrated.appType)
+        val spec = ScenarioCodec.parseAll(edited, migrated.packageName).single()
+        assertEquals(12, spec.steps.size)
+        assertTrue(spec.requiresTesterVerdict)
+        assertTrue(spec.gamePlayback)
+        assertTrue(migrated.copy(scenarioJson = edited).validateForPublish().isEmpty())
+    }
     @Test fun legacyGameWithoutBaselineKeepsLocalContent() {
         val local = valid.copy(scenarioJson = "recorded positions")
         val remote = valid.copy(appType = AppType.GAME, scenarioJson = "cloud cases")
