@@ -13,7 +13,12 @@ data class MyAppDraft(
     val scenarioJson: String = "",
     val appType: AppType = AppType.APPLICATION
 ) {
-    fun validateDetails(): List<String> = buildList {
+    /** Empty forms require an explicit selection; stored/legacy drafts keep their type. */
+    internal fun initialTypeSelection(): AppType? = appType.takeIf { packageName.isNotBlank() }
+
+    fun validateDetails(selectedType: AppType? = appType): List<String> = buildList {
+        if (selectedType == null) add("Select an application type")
+        else if (selectedType != appType) add("Application type selection does not match the draft")
         if (appName.isBlank()) add("App name is required")
         if (appName.length >= 100) add("App name must be shorter than 100 characters")
         if (description.isBlank()) add("Description is required")

@@ -642,6 +642,7 @@ internal fun SequmioDeveloperApp(
     }
     var editDetails by remember(initial) { mutableStateOf(initial.validateDetails().isNotEmpty()) }
     var edited by remember(initial) { mutableStateOf(initial) }
+    var selectedType by remember(initial) { mutableStateOf(initial.initialTypeSelection()) }
     var requirementsOpen by remember { mutableStateOf(false) }
     var detailErrors by remember { mutableStateOf(emptyList<String>()) }
     var unpublishConfirm by remember { mutableStateOf(false) }
@@ -692,7 +693,8 @@ internal fun SequmioDeveloperApp(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         SeqNeonHeader(SeqHeroKind.DEVELOPER, stringResource(R.string.ui_my_app), stringResource(R.string.ui_developer_listing))
-        val canSwitch = editable && (!editDetails || edited == form)
+        val canSwitch = editable && (!editDetails ||
+            (edited == form && selectedType == form.initialTypeSelection()))
         if (restoreError) {
             Text(stringResource(R.string.final_sync_apps_error),
                 color = SeqColors.Muted, fontSize = 12.sp)
@@ -820,24 +822,27 @@ internal fun SequmioDeveloperApp(
                         if (detailsReady) Icon(Icons.Outlined.CheckCircle, stringResource(R.string.final_details_accepted),
                             tint = SeqColors.Success, modifier = Modifier.size(23.dp))
                         SeqIconAction(Icons.Outlined.Edit, stringResource(R.string.ui_edit_app_details),
-                            onClick = { edited = form; editDetails = true }, enabled = editable)
+                            onClick = { edited = form; selectedType = form.initialTypeSelection(); editDetails = true }, enabled = editable)
                     }
                 })
                 if (!editDetails) Text(stringResource(R.string.ui_type) + ": " + form.appType.label, color = SeqColors.Muted, fontSize = 13.sp)
                 if (editDetails) {
                     CatalogTextField(stringResource(R.string.ui_app_name), edited.appName) { edited = edited.copy(appName = it) }
-                    Text(stringResource(R.string.ui_type), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.ui_type) + " *", fontWeight = FontWeight.SemiBold)
                     Box(Modifier.fillMaxWidth()) {
-                        SeqGlassButton(edited.appType.label + "  ▾", SeqColors.Primary,
+                        SeqGlassButton((selectedType?.label ?: "-") + "  ▾", SeqColors.Primary,
                             onClick = { typeMenu = true }, enabled = editable, modifier = Modifier.fillMaxWidth())
                         DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
                             AppType.entries.forEach { type ->
                                 DropdownMenuItem(text = { Text(type.label) }, onClick = {
+                                    selectedType = type
                                     edited = edited.copy(appType = type); typeMenu = false
                                 })
                             }
                         }
                     }
+                    if (selectedType == null)
+                        Text(stringResource(R.string.ui_select_app_type_required), color = SeqColors.Error, fontSize = 12.sp)
                     if (edited.appType != form.appType && cases.isNotEmpty())
                         Text(stringResource(R.string.ui_type_change_info), color = SeqColors.Muted, fontSize = 12.sp)
                     CatalogTextField("Package name", edited.packageName) { edited = edited.copy(packageName = it) }
@@ -850,6 +855,7 @@ internal fun SequmioDeveloperApp(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SeqGlassButton(stringResource(R.string.ui_cancel), SeqColors.Error, onClick = {
                             edited = form
+                            selectedType = form.initialTypeSelection()
                             editDetails = !detailsReady
                         }, modifier = Modifier.weight(1f), enabled = editable)
                         SeqGlassButton(stringResource(R.string.ui_save), SeqColors.Success, onClick = {
@@ -857,7 +863,7 @@ internal fun SequmioDeveloperApp(
                                 packageName = edited.packageName.trim(), description = edited.description.trim(),
                                 googleGroupUrl = edited.googleGroupUrl.trim(), optInUrl = edited.optInUrl.trim(),
                                 playStoreUrl = edited.playStoreUrl.trim(), scenarioJson = form.scenarioJson)
-                            val invalid = candidate.validateDetails()
+                            val invalid = candidate.validateDetails(selectedType)
                             if (invalid.isNotEmpty()) detailErrors = invalid
                             else {
                                 form = candidate
@@ -865,7 +871,7 @@ internal fun SequmioDeveloperApp(
                                 editDetails = false
                                 onSave(candidate)
                             }
-                        }, modifier = Modifier.weight(1f), enabled = editable)
+                        }, modifier = Modifier.weight(1f), enabled = editable && selectedType != null)
                     }
                 }
             }

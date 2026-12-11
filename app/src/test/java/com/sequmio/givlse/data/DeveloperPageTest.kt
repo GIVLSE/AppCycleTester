@@ -8,6 +8,19 @@ class DeveloperPageTest {
         "https://groups.google.com/g/test","https://play.google.com/apps/testing/com.gridhunter.vpn",
         "https://play.google.com/store/apps/details?id=com.gridhunter.vpn")
 
+    @Test fun newAppStartsWithoutTypeAndCannotSaveUntilExplicitSelection() {
+        assertNull(MyAppDraft().initialTypeSelection())
+        assertTrue(valid.validateDetails(null).contains("Select an application type"))
+        assertTrue(valid.validateDetails(AppType.APPLICATION).isEmpty())
+        val game = valid.copy(appType = AppType.GAME)
+        assertTrue(game.validateDetails(AppType.GAME).isEmpty())
+        assertTrue(game.validateDetails(AppType.APPLICATION).isNotEmpty())
+    }
+    @Test fun existingDraftsKeepTheirTypeOnEdit() {
+        assertEquals(AppType.APPLICATION, valid.initialTypeSelection())
+        assertEquals(AppType.GAME, valid.copy(appType = AppType.GAME).initialTypeSelection())
+        assertEquals(AppType.APPLICATION, AppType.fromStored(null))
+    }
     @Test fun detailsSaveDoesNotRequireRecordedCases() {
         assertTrue(valid.validateDetails().isEmpty())
         assertTrue(valid.validateForPublish().isNotEmpty())
