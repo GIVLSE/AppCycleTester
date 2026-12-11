@@ -611,6 +611,7 @@ internal fun SequmioDeveloperApp(
     account: SequmioAccount,
     ownedChoices: List<MyAppDraft>,
     publicationStatus: String?,
+    syncConflict: Boolean,
     restoreError: Boolean,
     onRetryRestore: () -> Unit,
     onSelectApp: (String) -> Unit,
@@ -695,6 +696,8 @@ internal fun SequmioDeveloperApp(
         SeqNeonHeader(SeqHeroKind.DEVELOPER, stringResource(R.string.ui_my_app), stringResource(R.string.ui_developer_listing))
         val canSwitch = editable && (!editDetails ||
             (edited == form && selectedType == form.initialTypeSelection()))
+        if (syncConflict)
+            Text(stringResource(R.string.ui_template_sync_conflict), color = SeqColors.Muted, fontSize = 12.sp)
         if (restoreError) {
             Text(stringResource(R.string.final_sync_apps_error),
                 color = SeqColors.Muted, fontSize = 12.sp)

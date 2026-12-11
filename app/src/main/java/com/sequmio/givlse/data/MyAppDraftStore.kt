@@ -55,9 +55,47 @@ private fun String.isHttps() =
     startsWith("https://", ignoreCase = true) &&
     runCatching { java.net.URI(this).host?.isNotBlank() == true }.getOrDefault(false)
 
-/** Remote refresh replaces only a clean local copy; local edits require explicit publish. */
+/** Three-way field merge; scenarios are atomic to preserve unpublished cases and identities. */
+internal data class DraftMerge(val draft: MyAppDraft, val conflicts: Set<String> = emptySet())
+
+internal fun mergeOwnedDraft(
+    local: MyAppDraft?, baseline: MyAppDraft?, remote: MyAppDraft,
+    previousConflicts: Set<String> = emptySet(), repairLegacyGameType: Boolean = false
+): DraftMerge {
+    if (local == null || local == baseline) return DraftMerge(remote)
+    require(local.packageName == remote.packageName) { "Draft package mismatch" }
+    require(baseline == null || baseline.packageName == remote.packageName) { "Baseline package mismatch" }
+    val conflicts = mutableSetOf<String>()
+    fun <T> field(key: String, l: T, b: T?, r: T): T {
+        if (l == r) return l
+        if (baseline == null) {
+            conflicts.add(key)
+            return l
+        }
+        if (l == b) return r
+        if (r != b || key in previousConflicts) conflicts.add(key)
+        return l
+    }
+    // Old clients advanced the baseline even when retaining the entire dirty draft.
+    // A published GAME with a stale APPLICATION draft is ambiguous; repair the
+    // type once, without touching scenario JSON. Explicit new-client edits opt out.
+    val type = if (repairLegacyGameType && local.appType == AppType.APPLICATION &&
+        remote.appType == AppType.GAME &&
+        (baseline == null || baseline.appType == AppType.GAME)) remote.appType
+        else field("appType", local.appType, baseline?.appType, remote.appType)
+    return DraftMerge(local.copy(
+        appName = field("appName", local.appName, baseline?.appName, remote.appName),
+        description = field("description", local.description, baseline?.description, remote.description),
+        googleGroupUrl = field("googleGroupUrl", local.googleGroupUrl, baseline?.googleGroupUrl, remote.googleGroupUrl),
+        optInUrl = field("optInUrl", local.optInUrl, baseline?.optInUrl, remote.optInUrl),
+        playStoreUrl = field("playStoreUrl", local.playStoreUrl, baseline?.playStoreUrl, remote.playStoreUrl),
+        scenarioJson = field("scenarioJson", local.scenarioJson, baseline?.scenarioJson, remote.scenarioJson),
+        appType = type
+    ), conflicts)
+}
+
 internal fun reconcileOwnedDraft(local: MyAppDraft?, baseline: MyAppDraft?, remote: MyAppDraft): MyAppDraft =
-    if (local == null || local == baseline) remote else local
+    mergeOwnedDraft(local, baseline, remote).draft
 
 /** An archived listing keeps server ownership/history but is no longer a My App template. */
 internal object TemplateDeletionPolicy {
@@ -78,6 +116,17 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
     private fun draftKey(pkg: String) = prefix + "draft:" + pkg
     private fun baselineKey(pkg: String) = prefix + "baseline:" + pkg
     private fun statusKey(pkg: String) = prefix + "status:" + pkg
+    private fun typeRepairKey(pkg: String) = prefix + "type_sync_v191:" + pkg
+    private fun conflictsKey(pkg: String) = prefix + "sync_conflicts:" + pkg
+
+    private fun syncConflicts(pkg: String): Set<String> =
+        prefs.getStringSet(conflictsKey(pkg), emptySet()).orEmpty().toSet()
+
+    fun hasSyncConflict(pkg: String): Boolean {
+        val local = loadPackage(pkg) ?: return false
+        val remote = read(baselineKey(pkg)) ?: return false
+        return mergeOwnedDraft(local, remote, remote, syncConflicts(pkg)).conflicts.isNotEmpty()
+    }
 
     private fun read(key: String): MyAppDraft? {
         val raw = prefs.getString(key, null) ?: return null
@@ -122,8 +171,13 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
     }
 
     fun save(draft: MyAppDraft) {
-        prefs.edit().putString(selection, draft.packageName)
-            .putString(draftKey(draft.packageName), encode(draft)).apply()
+        val previous = loadPackage(draft.packageName)
+        val editor = prefs.edit().putString(selection, draft.packageName)
+            .putString(draftKey(draft.packageName), encode(draft))
+        // Respect a deliberate type change made in 1.9.1, even while offline.
+        if (previous != null && previous.appType != draft.appType)
+            editor.putBoolean(typeRepairKey(draft.packageName), true)
+        editor.apply()
     }
 
     /** Delete only this account's selected template; a published listing must be unpublished first. */
@@ -134,6 +188,7 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             packageName, choices().filterNot { it.packageName == packageName })
         val editor = prefs.edit()
             .remove(draftKey(packageName)).remove(baselineKey(packageName)).remove(statusKey(packageName))
+            .remove(typeRepairKey(packageName)).remove(conflictsKey(packageName))
         if (next != null) editor.putString(selection, next)
         editor.apply()
     }
@@ -154,7 +209,9 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
 
     fun markPublished(draft: MyAppDraft) {
         prefs.edit().putString(baselineKey(draft.packageName), encode(draft))
-            .putString(statusKey(draft.packageName), "published").apply()
+            .putString(statusKey(draft.packageName), "published")
+            .putBoolean(typeRepairKey(draft.packageName), true)
+            .remove(conflictsKey(draft.packageName)).apply()
     }
 
     fun markUnpublished(packageName: String) {
@@ -172,6 +229,7 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
         for (item in choices()) {
             if (item.packageName !in ownedPackages) {
                 editor.remove(statusKey(item.packageName)).remove(baselineKey(item.packageName))
+                    .remove(conflictsKey(item.packageName))
             }
         }
         for (app in verified) {
@@ -180,6 +238,7 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
                 // Keep fresh local-only drafts, remove stale previously cloud-backed copies.
                 if (TemplateDeletionPolicy.removeArchivedLocalCopy(publicationStatus(pkg), read(baselineKey(pkg)) != null)) {
                     editor.remove(draftKey(pkg)).remove(statusKey(pkg)).remove(baselineKey(pkg))
+                        .remove(typeRepairKey(pkg)).remove(conflictsKey(pkg))
                 }
                 continue
             }
@@ -187,10 +246,15 @@ class MyAppDraftStore(context: Context, private val uid: String? = null) {
             val previous = loadPackage(pkg)
             val legacyMatch = legacy?.takeIf { it.packageName == pkg }
             val local = previous ?: legacyMatch
-            val next = reconcileOwnedDraft(local, read(baselineKey(pkg)), remote)
-            editor.putString(draftKey(pkg), encode(next))
+            val merged = mergeOwnedDraft(local, read(baselineKey(pkg)), remote,
+                syncConflicts(pkg), repairLegacyGameType = app.status == "published" &&
+                    !prefs.getBoolean(typeRepairKey(pkg), false))
+            editor.putString(draftKey(pkg), encode(merged.draft))
                 .putString(baselineKey(pkg), encode(remote))
                 .putString(statusKey(pkg), app.status)
+                .putStringSet(conflictsKey(pkg), merged.conflicts)
+            if (app.status == "published")
+                editor.putBoolean(typeRepairKey(pkg), true)
             if (legacyMatch != null && (previous == null || previous == legacyMatch)) editor.remove("draft")
         }
         editor.apply()

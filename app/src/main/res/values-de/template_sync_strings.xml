@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Lokale und Cloud-Änderungen unterscheiden sich. Lokale Änderungen wurden beibehalten. Prüfe die Vorlage vor der Veröffentlichung.</string>
+</resources>

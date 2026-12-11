@@ -53,6 +53,51 @@ class DeveloperPageTest {
         val local = valid.copy(scenarioJson = "local case")
         assertEquals(local, reconcileOwnedDraft(local, valid, valid))
     }
+    @Test fun cloudTypeChangeMergesWithUnpublishedCases() {
+        val local = valid.copy(scenarioJson = "12 recorded positions")
+        val remote = valid.copy(appType = AppType.GAME, description = "Cloud description")
+        val merged = mergeOwnedDraft(local, valid, remote)
+        assertEquals(local.copy(appType = AppType.GAME, description = remote.description), merged.draft)
+        assertTrue(merged.conflicts.isEmpty())
+    }
+    @Test fun legacyGameTypeRepairAfterBaselineWasAlreadyAdvanced() {
+        val remote = valid.copy(appType = AppType.GAME)
+        val local = valid.copy(scenarioJson = "12 recorded positions")
+        val repaired = mergeOwnedDraft(local, remote, remote, repairLegacyGameType = true)
+        assertEquals(local.copy(appType = AppType.GAME), repaired.draft)
+        assertTrue(repaired.conflicts.isEmpty())
+        assertEquals(local, mergeOwnedDraft(local, remote, remote).draft)
+    }
+    @Test fun legacyGameWithoutBaselineKeepsLocalContent() {
+        val local = valid.copy(scenarioJson = "recorded positions")
+        val remote = valid.copy(appType = AppType.GAME, scenarioJson = "cloud cases")
+        val merged = mergeOwnedDraft(local, null, remote, repairLegacyGameType = true)
+        assertEquals(local.copy(appType = AppType.GAME), merged.draft)
+        assertEquals(setOf("scenarioJson"), merged.conflicts)
+    }
+    @Test fun simultaneousScenarioEditsKeepLocalAndPersistConflictAcrossRefresh() {
+        val local = valid.copy(scenarioJson = "local cases")
+        val remote = valid.copy(scenarioJson = "cloud cases")
+        val merged = mergeOwnedDraft(local, valid, remote)
+        assertEquals(local, merged.draft)
+        assertEquals(setOf("scenarioJson"), merged.conflicts)
+        val repeated = mergeOwnedDraft(merged.draft, remote, remote, merged.conflicts)
+        assertEquals(merged, repeated)
+        assertTrue(mergeOwnedDraft(remote, remote, remote, merged.conflicts).conflicts.isEmpty())
+    }
+    @Test fun intentionalLocalTypeEditIsPreservedWithoutLegacyRepair() {
+        val remote = valid.copy(appType = AppType.GAME)
+        assertEquals(valid, mergeOwnedDraft(valid, remote, remote).draft)
+        val local = valid.copy(appType = AppType.GAME)
+        assertEquals(local, mergeOwnedDraft(local, valid, valid, repairLegacyGameType = true).draft)
+    }
+    @Test fun independentMetadataChangesMergeAndSameFieldConflictKeepsLocal() {
+        val local = valid.copy(description = "local")
+        val remote = valid.copy(description = "remote", appName = "Updated")
+        val result = mergeOwnedDraft(local, valid, remote)
+        assertEquals(local.copy(appName = "Updated"), result.draft)
+        assertEquals(setOf("description"), result.conflicts)
+    }
     @Test fun publishedAppRestoresAllEditableFields() {
         val app = PublishedApp(valid.packageName, valid.appName, valid.description, "uid", "Owner",
             valid.googleGroupUrl, valid.optInUrl, valid.playStoreUrl, "case json", "draft")

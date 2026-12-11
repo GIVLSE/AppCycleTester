@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Thay đổi cục bộ và trên đám mây khác nhau. Thay đổi cục bộ được giữ lại. Hãy kiểm tra mẫu trước khi xuất bản.</string>
+</resources>

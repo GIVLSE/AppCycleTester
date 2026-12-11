@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Local and cloud changes differ. Your local edits were kept. Review the template before publishing.</string>
+</resources>

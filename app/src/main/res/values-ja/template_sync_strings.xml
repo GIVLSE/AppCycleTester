@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">ローカルとクラウドの変更が異なります。ローカルの編集内容は保持されています。公開前にテンプレートを確認してください。</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">As alterações locais e na nuvem são diferentes. As alterações locais foram mantidas. Revise o modelo antes de publicar.</string>
+</resources>

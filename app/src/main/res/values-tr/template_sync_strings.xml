@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Yerel ve bulut değişiklikleri farklı. Yerel değişiklikler korundu. Yayınlamadan önce şablonu inceleyin.</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Lokale endringer og skyendringer er forskjellige. Lokale endringer er beholdt. Kontroller malen før publisering.</string>
+</resources>

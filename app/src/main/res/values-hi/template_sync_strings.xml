@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">स्थानीय और क्लाउड बदलाव अलग हैं। स्थानीय बदलाव सुरक्षित हैं। प्रकाशित करने से पहले टेम्पलेट की समीक्षा करें।</string>
+</resources>

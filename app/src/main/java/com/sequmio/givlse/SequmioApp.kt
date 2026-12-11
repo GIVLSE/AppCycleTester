@@ -714,6 +714,7 @@ internal fun SequmioApp(
                     account = account,
                     ownedChoices = ownedChoices,
                     publicationStatus = draftStore.publicationStatus(ownAppDraft.packageName),
+                    syncConflict = draftStore.hasSyncConflict(ownAppDraft.packageName),
                     restoreError = restoreError,
                     onRetryRestore = { restoreRevision++ },
                     onSelectApp = { pkg -> draftStore.select(pkg); reloadDraft() },

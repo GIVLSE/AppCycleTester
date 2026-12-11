@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_template_sync_conflict">Локальные и облачные изменения различаются. Локальные правки сохранены. Проверьте шаблон перед публикацией.</string>
+</resources>
